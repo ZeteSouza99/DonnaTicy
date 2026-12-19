@@ -1,3 +1,4 @@
+import { restoreReturnedVariants } from "@/services/catalog-archive-service";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
@@ -127,9 +128,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
         const restockLocationId = order.locationId;
         if (restockLocationId) {
           await lockStockPositions(tx, existing.items.map((item) => ({ locationId: restockLocationId, variantId: item.variantId })));
-          for (const item of existing.items) {
-            const itemResult = item.inspectionResult ?? updated.inspectionResult;
-            if (itemResult !== "APPROVED" && itemResult !== "APPROVED_WITH_NOTE") continue;
+          const sellable = existing.items.filter(item =>
+            ["APPROVED", "APPROVED_WITH_NOTE"].includes(item.inspectionResult ?? updated.inspectionResult ?? ""));
+          await restoreReturnedVariants(tx, sellable.map(item => item.variantId), session);
+          for (const item of sellable) {
 
             await tx.stockMovement.create({
               data: {

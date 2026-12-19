@@ -72,6 +72,21 @@ describe("etiquetas na MP-4200 TH", () => {
 
   afterEach(() => vi.useRealTimers());
 
+  it("recibo enviado sem confirmação exige decisão do caixa, sem segunda impressão", async () => {
+    const printed = stubBrowser();
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ status: "online" }))
+      .mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
+    vi.stubGlobal("fetch", fetch);
+    const { printSaleReceipt } = await load();
+    await expect(printSaleReceipt({
+      code: "TESTE", createdAt: new Date().toISOString(), items: [], subtotal: 100, discountTotal: 0,
+      total: 100, payments: [{ label: "Dinheiro", amount: 100 }], change: 0,
+    })).rejects.toThrow("Venda confirmada");
+    await vi.runAllTimersAsync();
+    expect(printed).toHaveLength(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("envia as etiquetas ao serviço local em um único trabalho", async () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(Response.json({ status: "online", printer: "MP-4200 TH" }))
@@ -80,6 +95,19 @@ describe("etiquetas na MP-4200 TH", () => {
     const { printProductLabels } = await load();
     expect(await printProductLabels([label])).toBe("service");
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ type: "product_label_strip", data: { labels: [label] } });
+  });
+
+  it("usa a etiqueta do navegador quando o serviço antigo não conhece o EAN de fábrica",async()=>{
+    const printed=stubBrowser();
+    const fetch=vi.fn().mockResolvedValueOnce(Response.json({status:"online"}))
+      .mockResolvedValueOnce(Response.json({error:"Tipo de impressão inválido: product_label_strip_factory_ean"},{status:400}));
+    vi.stubGlobal("fetch",fetch);
+    const {printProductLabels}=await load();
+    expect(await printProductLabels([{...label,simple:true,barcode:"00000017"}])).toBe("browser");
+    await vi.runAllTimersAsync();
+    expect(printed).toHaveLength(1);
+    expect(printed[0].html).toContain("00000017");
+    expect(printed[0].html).not.toContain(label.sku);
   });
 
   it.each([

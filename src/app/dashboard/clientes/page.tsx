@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Trash2, Loader2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -38,33 +39,27 @@ const TIER_COLORS: Record<string, string> = {
 export default function ClientesPage(): React.ReactNode {
   const router = useRouter();
   const [customers, setCustomers] = useState<CustomersResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 500);
   const [page, setPage] = useState(1);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch]);
 
-  const fetchCustomers = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       const params = new URLSearchParams({ page: String(page), limit: "20" });
       if (debouncedSearch) params.set("search", debouncedSearch);
-      const data = await clientFetch<CustomersResponse>(`/api/customers?${params}`);
+      const data = await clientFetch<CustomersResponse>(`/api/customers?${params}`, { signal });
+      setError(null);
       setCustomers(data);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar clientes.");
-    } finally {
-      setIsLoading(false);
     }
   }, [page, debouncedSearch]);
 
-  useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
+  const { loading: isLoading, refresh: fetchCustomers } = useRemoteLoad(loadRemote);
 
   async function handleDelete(customer: Customer): Promise<void> {
     if (!confirm(`Excluir o cliente "${customer.fullName}"? Esta ação não pode ser desfeita.`)) return;
@@ -146,7 +141,7 @@ export default function ClientesPage(): React.ReactNode {
           type="text"
           placeholder="Buscar por nome, e-mail, telefone ou CPF..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setPage(1); setSearch(e.target.value); }}
           className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
         />
       </div>

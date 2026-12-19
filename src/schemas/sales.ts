@@ -46,10 +46,15 @@ export const createAddressSchema = z.object({
 // ============================================================================
 
 export const createOrderSchema = z.object({
+  cashOpeningId: z.string().min(1).optional(),
+  cashRevision: z.number().int().nonnegative().optional(),
+  payOnDelivery: z.boolean().optional(),
   channel: z.enum(["STORE", "ECOMMERCE", "CLICK_COLLECT", "WHATSAPP", "MARKETPLACE"]),
   customerId: z.string().optional(),
   locationId: z.string().optional(),
   sellerId: z.string().optional(),
+  recipient:z.string().trim().min(1).max(120).optional(),
+  shippingCost:z.number().nonnegative().max(999999).multipleOf(0.01).optional(),
   deliveryMethod: z.enum(["PICKUP", "STANDARD", "EXPRESS", "SAME_DAY"]).optional(),
   shippingAddress: z
     .object({
@@ -65,7 +70,6 @@ export const createOrderSchema = z.object({
   couponCode: z.string().optional(),
   storeCreditCode: z.string().optional(),
   discount: z.number().min(0, "Desconto não pode ser negativo.").optional(),
-  discountApprovalId: z.string().optional(),
   items: z
     .array(
       z.object({
@@ -88,45 +92,6 @@ export const createOrderSchema = z.object({
 });
 
 // ============================================================================
-// Discount Approval (aprovação remota de desconto no PDV)
-// ============================================================================
-
-export const discountRequestItemSchema = z.object({
-  variantId: z.string().min(1),
-  sku: z.string().min(1),
-  productName: z.string().min(1),
-  colorName: z.string().optional(),
-  sizeName: z.string().optional(),
-  quantity: z.number().int().positive(),
-  unitPrice: z.number().nonnegative(),
-});
-
-export const createDiscountRequestSchema = z.object({
-  cartTotal: z.number().positive("Total do carrinho deve ser positivo."),
-  reason: z.string().max(500).optional(),
-  /** Snapshot dos itens da venda — usado na trilha de auditoria da aprovação. */
-  items: z.array(discountRequestItemSchema).max(200).optional(),
-  customerId: z.string().optional(),
-  customerName: z.string().max(200).optional(),
-  locationId: z.string().optional(),
-  locationName: z.string().max(200).optional(),
-});
-
-export const resolveDiscountRequestSchema = z.discriminatedUnion("action", [
-  z
-    .object({
-      action: z.literal("approve"),
-      discountType: z.enum(["PERCENT", "AMOUNT"]),
-      discountValue: z.number().positive("Valor do desconto deve ser positivo."),
-    })
-    .refine((v) => v.discountType !== "PERCENT" || v.discountValue <= 100, {
-      message: "Percentual não pode exceder 100%.",
-      path: ["discountValue"],
-    }),
-  z.object({ action: z.literal("reject") }),
-]);
-
-// ============================================================================
 // Order Status Transition
 // ============================================================================
 
@@ -142,8 +107,8 @@ export const updateOrderStatusSchema = z.object({
     "DELIVERED",
     "CANCELLED",
   ]),
-  cancelReason: z.string().optional(),
-});
+  cancelReason: z.string().trim().max(500).optional(),
+}).refine(v => v.status !== "CANCELLED" || Boolean(v.cancelReason?.trim()), { message: "Informe o motivo do cancelamento." });
 
 // ============================================================================
 // Coupon

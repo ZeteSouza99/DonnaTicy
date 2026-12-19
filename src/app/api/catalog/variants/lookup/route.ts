@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import {storeDay} from "@/lib/date";
+import {serverEnv} from "@/lib/env";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { handleApiError, NotFoundError, ValidationError } from "@/lib/errors";
-import { onlyDigits } from "@/lib/barcode";
 
 const VARIANT_INCLUDE = {
   product: {
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const raw = (new URL(request.url).searchParams.get("code") ?? "").trim();
     if (!raw) throw new ValidationError("Informe o código a ser consultado.");
 
-    const digits = onlyDigits(raw);
+    const digits = /^\d+$/.test(raw) ? raw : "";
 
     const variant =
       (digits
@@ -50,7 +51,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     if (!variant) throw new NotFoundError(`Peça com código "${raw}"`);
 
-    return NextResponse.json(variant);
+    const today=new Date(storeDay(new Date(),serverEnv().APP_TIMEZONE)+"T00:00:00Z");
+    const lots=await prisma.stockLot.findMany({where:{variantId:variant.id,quantity:{gt:0},expiresOn:{gte:today}},select:{code:true,quantity:true,expiresOn:true},orderBy:[{expiresOn:"asc"},{code:"asc"}]});
+    return NextResponse.json({...variant,lots});
   } catch (error) {
     return handleApiError(error);
   }

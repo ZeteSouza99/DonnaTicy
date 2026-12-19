@@ -71,7 +71,6 @@ async function main(): Promise<void> {
     DIRECT_DATABASE_URL: databaseUrl,
     DONNATICY_TEST_DATABASE_URL: databaseUrl,
     JWT_SECRET: randomBytes(32).toString("hex"),
-    NEXT_PUBLIC_REQUIRE_DISCOUNT_APPROVAL: "true",
   };
 
   try {
@@ -92,6 +91,21 @@ async function main(): Promise<void> {
     await runNode([
       prismaCli, "migrate", "diff", "--from-config-datasource", "--to-schema=prisma/schema.prisma", "--exit-code",
     ], env);
+    if(process.argv.includes("--workflows-chrome")){
+      await runNode(["--import","tsx",resolve("scripts/preview-fixture.ts")],env);
+      const appPort=await availablePort();
+      const origin="http://127.0.0.1:"+appPort;
+      const appEnv:NodeJS.ProcessEnv={...env,NODE_ENV:"production",NEXT_BUILD_DIR:".next-preview",NEXT_PUBLIC_FEATURE_RECEIPT_PRINTING:"false",DONNA_QA_ORIGIN:origin};
+      const cli=resolve("node_modules/next/dist/bin/next");
+      await runNode([cli,"build"],appEnv);
+      const server=spawn(process.execPath,[cli,"start","--hostname","127.0.0.1","--port",String(appPort)],{env:appEnv,stdio:"inherit",windowsHide:true});
+      try{
+        let ready=false;for(let i=0;i<100&&!ready;i++){if(server.exitCode!==null)throw Error("Servidor de teste encerrou antes da verificação.");try{ready=(await fetch(origin+"/login",{signal:AbortSignal.timeout(1000)})).ok;}catch{}if(!ready)await new Promise(r=>setTimeout(r,200));}
+        if(!ready)throw Error("Servidor de teste não iniciou.");
+        await runNode([resolve("tests/e2e/store-workflows.mjs")],appEnv);
+      }finally{server.kill();}
+      return;
+    }
     if (process.argv.includes("--preview")) {
       await runNode(["--import", "tsx", resolve("scripts/preview-fixture.ts")], env);
       await runNode([resolve("node_modules/next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", "3100"], {

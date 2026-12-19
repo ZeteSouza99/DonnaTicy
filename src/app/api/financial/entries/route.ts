@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { FinancialEntryType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { handleApiError, ForbiddenError, ConflictError } from "@/lib/errors";
+import { handleApiError, ConflictError } from "@/lib/errors";
 import { getPaginationParams, paginate } from "@/lib/pagination";
 import { createFinancialEntrySchema } from "@/schemas/financial";
 import { createAuditLogTx, getClientIp } from "@/lib/audit";
@@ -22,6 +22,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const where = {
       deletedAt: null,
+      ...(searchParams.get("entryId")&&{id:searchParams.get("entryId")!}),
       ...(type && { type }),
       ...(costCenterId && { costCenterId }),
       ...(from && to && {
@@ -58,9 +59,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const body = await request.json();
     const input = createFinancialEntrySchema.parse(body);
 
-    if (session.role === "SELLER" && input.type !== "EXPENSE") {
-      throw new ForbiddenError("Seu perfil só pode lançar despesas.");
-    }
 
     const entry = await prisma.$transaction(async (tx) => {
       if (input.orderId) {

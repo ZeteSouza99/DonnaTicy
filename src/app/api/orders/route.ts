@@ -29,6 +29,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const where = {
       deletedAt: null,
+      ...(searchParams.get("exactCode") && {code:searchParams.get("exactCode")!}),
       ...(statuses && statuses.length > 0 && { status: { in: statuses } }),
       ...(channel && { channel }),
       ...(customerId && { customerId }),
@@ -50,6 +51,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           customer: { select: { id: true, code: true, fullName: true, phone: true } },
           location: { select: { id: true, name: true } },
           seller: { select: { id: true, name: true } },
+          ...(searchParams.get("includeItems") === "true" && {
+            items: {
+              orderBy: { id: "asc" as const },
+              select: { id: true, quantity: true, variant: { select: { product: { select: { name: true } } } } },
+            },
+          }),
           _count: { select: { items: true } },
         },
         skip,

@@ -1,10 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "pg";
+import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import type { Order } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { signToken } from "@/lib/auth";
-import { POST as createOrder } from "@/app/api/orders/route";
+import { POST as createOrder, GET as listOrders } from "@/app/api/orders/route";
 import { PATCH as changeOrderStatus, GET as getOrder } from "@/app/api/orders/[id]/route";
 import { GET as health } from "@/app/api/maintenance/route";
 import { PUT as updateEntry, DELETE as deleteEntry } from "@/app/api/financial/entries/[id]/route";
@@ -17,8 +18,56 @@ import { PATCH as resolveReturn } from "@/app/api/logistics/returns/[id]/route";
 import { POST as createExchange } from "@/app/api/sales/exchanges/route";
 import { createFixture, params, request, resetDatabase } from "./fixtures";
 import { integrationDatabaseUrl } from "./database";
+import { GET as cashSummary, POST as closeCash, PUT as openCash } from "@/app/api/financial/closing/route";
 
 let fixture: Awaited<ReturnType<typeof createFixture>>;
+
+it("aplica o desconto somente ao Pix de uma venda dividida e protege caixa, estoque, reenvio e reembolso", async () => {
+  await prisma.product.update({ where:{id:fixture.product.id}, data:{basePrice:369.91} });
+  const order = await sell({channel:"STORE", items:[{variantId:fixture.variant.id, quantity:1}], discount:18.5,
+    payments:[{method:"CREDIT",amount:221.41,installments:2},{method:"PIX",amount:130}]});
+  const originalStock = await stock();
+  const originalCard = await prisma.paymentTransaction.findFirstOrThrow({where:{orderId:order.id,method:"CREDIT"}});
+  const pix = await prisma.paymentTransaction.findFirstOrThrow({where:{orderId:order.id,method:"PIX"}});
+  const path="/api/orders/"+order.id, cashPath="/api/financial/closing";
+  const discount = {unit:"PERCENT",value:10,previousAmount:130,previousTotal:351.41,reason:"Desconto acordado sobre a parte paga por Pix"};
+  const body = {action:"changePayment",paymentId:pix.id,previousMethod:"PIX",previousInstallments:1,method:"PIX",installments:1,discount};
+  const send = (data: object, key = randomUUID()) => {
+    const req = request("PATCH",path,fixture.token,data);
+    req.headers.set("Idempotency-Key",key);
+    return changeOrderStatus(req,params(order.id));
+  };
+  const summary = async () => (await cashSummary(request("GET",cashPath,fixture.token))).json();
+  const before = await summary();
+  expect(before.expected).toMatchObject({PIX:130,CREDIT:221.41});
+  expect((await closeCash(request("POST",cashPath,fixture.token,{day:before.day,expected:before.expected,counted:before.expected,reason:""}))).status).toBe(201);
+  expect((await send(body)).status).toBe(409);
+  const closed = await summary();
+  expect((await openCash(request("PUT",cashPath,fixture.token,{day:closed.day,closingId:closed.saved.id}))).status).toBe(201);
+  expect((await send({...body,discount:{...discount,reason:" "}})).status).toBe(400);
+  expect((await send({...body,discount:{...discount,value:101}})).status).toBe(400);
+  expect((await send({...body,discount:{...discount,unit:"BRL",value:130.01}})).status).toBe(400);
+  const key=randomUUID();
+  const results=await Promise.all([send(body,key),send(body,key)]);
+  expect(results.map(r=>r.status)).toEqual([200,200]);
+  expect((await send(body)).status).toBe(409);
+  expect(await prisma.order.findUnique({where:{id:order.id}})).toMatchObject({total:338.41,discountTotal:31.5,subtotal:369.91});
+  expect(await prisma.orderItem.findFirst({where:{orderId:order.id}})).toMatchObject({totalPrice:338.41,discount:31.5});
+  expect(await prisma.financialEntry.findFirst({where:{orderId:order.id,type:"REVENUE"}})).toMatchObject({amount:338.41,paymentMethod:null});
+  expect(await prisma.paymentTransaction.findUnique({where:{id:pix.id}})).toMatchObject({grossAmount:117,netAmount:117,method:"PIX"});
+  expect(await prisma.paymentTransaction.findUnique({where:{id:originalCard.id}})).toEqual(originalCard);
+  expect((await summary()).expected).toMatchObject({PIX:117,CREDIT:221.41});
+  expect(await prisma.customer.findUnique({where:{id:fixture.customer.id}})).toMatchObject({lifetimeValue:338.41,avgTicket:338.41});
+  expect(await stock()).toEqual(originalStock);
+  const audit=await prisma.auditLog.findMany({where:{entityId:order.id,action:"PAYMENT_ADJUSTMENT"}});
+  expect(audit).toHaveLength(1);
+  expect(audit[0].payload).toMatchObject({previousAmount:130,amount:117,previousTotal:351.41,total:338.41,additionalDiscount:13,reason:discount.reason});
+  const fixed={...body,discount:{...discount,unit:"BRL",value:1,previousAmount:117,previousTotal:338.41}};
+  expect((await send(fixed)).status).toBe(200);
+  expect((await summary()).expected.PIX).toBe(116);
+  expect((await transition(order.id)).status).toBe(200);
+  expect(await prisma.financialEntry.findFirst({where:{cancellationOrderId:order.id}})).toMatchObject({amount:337.41});
+});
 
 beforeEach(async () => {
   await resetDatabase();
@@ -118,7 +167,7 @@ describe("API → autenticação → pedido → estoque → financeiro", () => {
     expect(await prisma.financialEntry.findFirst({ where: { orderId: order.id } })).toMatchObject({ type: "REVENUE", status: "PAID", amount: 200 });
     expect(await prisma.paymentTransaction.count({ where: { orderId: order.id, status: "CONFIRMED" } })).toBe(1);
     expect(await prisma.auditLog.count({ where: { entityId: order.id, action: "CREATE" } })).toBe(1);
-    expect((await transition(order.id)).status).toBe(400); // Não amplia cancelamento para vendas entregues.
+    expect((await transition(order.id)).status).toBe(200); // Cancelamento do balcão recompõe as peças.
   });
 
   it("cancela venda paga, libera reserva e cria obrigação de reembolso, sem simular devolução bancária", async () => {
@@ -318,7 +367,7 @@ describe("API → autenticação → pedido → estoque → financeiro", () => {
     expect((await changeOrderStatus(request("PATCH", `/api/orders/${order.id}`, "", { status: "CANCELLED" }), params(order.id))).status).toBe(401);
     const viewer = await prisma.user.create({ data: { email: "viewer@example.test", name: "Leitor", passwordHash: fixture.user.passwordHash, role: "VIEWER" } });
     const viewerToken = await signToken({ sub: viewer.id, email: viewer.email, role: viewer.role, locationId: null, tokenVersion: 0 });
-    expect((await changeOrderStatus(request("PATCH", `/api/orders/${order.id}`, viewerToken, { status: "CANCELLED" }), params(order.id))).status).toBe(403);
+    expect((await changeOrderStatus(request("PATCH", `/api/orders/${order.id}`, viewerToken, { status: "CANCELLED" }), params(order.id))).status).toBe(401);
     await prisma.user.update({ where: { id: fixture.user.id }, data: { tokenVersion: { increment: 1 } } });
     expect((await transition(order.id)).status).toBe(401);
     expect(await stock()).toMatchObject({ quantity: 10, reservedQty: 2 });
@@ -566,30 +615,29 @@ describe("local, vendedor e pagamento pendente", () => {
     expect(order.locationId).toBe(fixture.location.id);
     expect(await stock()).toMatchObject({ quantity: 8 });
 
-    const { token } = await userToken("SUPER_ADMIN", null, "semloja@example.test");
-    const response = await createOrder(request("POST", "/api/orders", token, orderInput({ locationId: undefined })));
-    expect(response.status).toBe(400);
+    await prisma.user.update({ where: { id: fixture.user.id }, data: { locationId: null } });
+    const response = await createOrder(request("POST", "/api/orders", fixture.token, orderInput({ locationId: undefined })));
+    expect(response.status).toBe(201);
   });
 
-  it("vendedor não vende pelo estoque de outra loja", async () => {
-    const other = await prisma.location.create({ data: { name: "Outra loja", code: "OUTRA", type: "STORE" } });
+  it("sessão de vendedor legado é recusada", async () => {
+    const other = await prisma.location.create({ data: { name: "Outra loja", code: "OUTRA", type: "STORE", isActive:false } });
     const { token } = await userToken("SELLER", other.id, "vendedor@example.test");
     const response = await createOrder(request("POST", "/api/orders", token, orderInput({ channel: "STORE" })));
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(401);
     expect(await stock()).toMatchObject({ quantity: 10, reservedQty: 0 });
     expect(await prisma.order.count()).toBe(0);
   });
 
-  it("só gerente ou admin registra a venda em nome de outro vendedor", async () => {
-    const { user: seller, token } = await userToken("SELLER", fixture.location.id, "vendedor@example.test");
-    const denied = await createOrder(request("POST", "/api/orders", token, orderInput({ channel: "STORE", sellerId: fixture.user.id })));
-    expect(denied.status).toBe(403);
-    const unknown = await createOrder(request("POST", "/api/orders", fixture.token, orderInput({ channel: "STORE", sellerId: "inexistente" })));
-    expect(unknown.status).toBe(400);
+  it("atribui a venda ao administrador e recusa indicação de outro responsável", async () => {
+    const { user: historical } = await userToken("SELLER", fixture.location.id, "antigo@example.test");
+    const denied = await createOrder(request("POST", "/api/orders", fixture.token, orderInput({ sellerId: historical.id })));
+    expect(denied.status).toBe(400);
     expect(await prisma.order.count()).toBe(0);
-
-    const order = await sell({ channel: "STORE", sellerId: seller.id });
-    expect(order.sellerId).toBe(seller.id);
+    const order = await sell({ channel: "STORE", discount: 10, payments: [{ method: "CASH", amount: 190 }] });
+    expect(order.sellerId).toBe(fixture.user.id);
+    expect(Number(order.total)).toBe(190);
+    expect(await prisma.discountApproval.count()).toBe(0);
   });
 
   it("canal remoto aguarda a baixa e confirma pagamentos e receita ao marcar como pago", async () => {
@@ -737,4 +785,68 @@ describe("centavos em troca, devolução e cancelamento", () => {
     expect(await prisma.paymentTransaction.count({ where: { orderId: order.id, status: "REFUND_PENDING" } })).toBe(3);
     expect(await stock()).toMatchObject({ quantity: 10, reservedQty: 0 });
   });
+});
+
+it("exige motivo e repõe a venda de balcão uma única vez", async () => {
+  const order = await sell({channel:"STORE"});
+  const patch = (body:object) => changeOrderStatus(request("PATCH","/api/orders/"+order.id,fixture.token,body),params(order.id));
+  expect((await patch({status:"CANCELLED",cancelReason:"  "})).status).toBe(400);
+  expect((await Promise.all([transition(order.id),transition(order.id)])).map(r=>r.status)).toEqual([200,200]);
+  expect(await stock()).toMatchObject({quantity:10,reservedQty:0});
+  expect(await prisma.auditLog.count({where:{entityId:order.id,action:"STATUS_CHANGE",payload:{path:["cancelReason"],equals:"Teste de cancelamento"}}})).toBe(1);
+});
+
+it("envia sem baixa, troca débito por crédito e confirma o recebimento na entrega", async () => {
+  const order=await sell({payOnDelivery:true,payments:[{method:"DEBIT",amount:200}]},{pending:true});
+  for(const status of ["PICKING","PACKED","SHIPPED","IN_TRANSIT","OUT_FOR_DELIVERY"]) expect((await transition(order.id,status)).status).toBe(200);
+  const payment=await prisma.paymentTransaction.findFirstOrThrow({where:{orderId:order.id}});
+  expect(payment.status).toBe("PENDING");
+  const change={action:"changePayment",paymentId:payment.id,previousMethod:"DEBIT",previousInstallments:1,method:"CREDIT",installments:2};
+  const patch=(body:object)=>changeOrderStatus(request("PATCH","/api/orders/"+order.id,fixture.token,body),params(order.id));
+  expect((await patch(change)).status).toBe(200);
+  expect((await patch(change)).status).toBe(200);
+  expect((await patch({...change,method:"PIX"})).status).toBe(409);
+  expect((await transition(order.id,"DELIVERED")).status).toBe(200);
+  expect(await prisma.paymentTransaction.findUnique({where:{id:payment.id}})).toMatchObject({method:"CREDIT",installments:2,status:"CONFIRMED"});
+  expect(await prisma.financialEntry.findFirst({where:{orderId:order.id}})).toMatchObject({paymentMethod:"CREDIT",status:"PAID"});
+  expect(await prisma.auditLog.count({where:{entityId:order.id,action:"PAYMENT_METHOD_CHANGE"}})).toBe(1);
+});
+
+it("corrige somente o recebimento escolhido em venda já entregue com pagamento dividido", async () => {
+  const order = await sell({channel:"STORE",payments:[{method:"CASH",amount:50},{method:"DEBIT",amount:150}]});
+  const payments = await prisma.paymentTransaction.findMany({where:{orderId:order.id}});
+  const card = payments.find(p=>p.method==="DEBIT")!;
+  const response = await changeOrderStatus(request("PATCH","/api/orders/"+order.id,fixture.token,{
+    action:"changePayment", paymentId:card.id, previousMethod:"DEBIT", previousInstallments:1,
+    method:"CREDIT", installments:3,
+  }),params(order.id));
+  expect(response.status).toBe(200);
+  const updated=await prisma.paymentTransaction.findMany({where:{orderId:order.id}});
+  expect(updated.map(p=>[p.method,Number(p.grossAmount),p.installments])).toEqual(expect.arrayContaining([["CASH",50,1],["CREDIT",150,3]]));
+  const revenue=await prisma.financialEntry.findFirstOrThrow({where:{orderId:order.id,type:"REVENUE"}});
+  expect(Number(revenue.amount)).toBe(200);
+  expect(revenue.paymentMethod).toBeNull();
+  expect(await stock()).toMatchObject({quantity:8,reservedQty:0});
+});
+
+it("lista todas as peças e quantidades do pedido no histórico de vendas", async () => {
+  const secondProduct = await prisma.product.create({ data: {
+    name: "Saia de teste", code: "SAIA-TESTE", basePrice: 50, costPrice: 20, markup: 2.5, technology: [],
+    lineId: fixture.product.lineId, categoryId: fixture.product.categoryId, collectionId: fixture.product.collectionId,
+  } });
+  const second = await prisma.productVariant.create({ data: {
+    productId: secondProduct.id, colorId: fixture.variant.colorId, sizeId: fixture.variant.sizeId, sku: "SAIA-M",
+  } });
+  await prisma.stockPosition.create({data:{locationId:fixture.location.id,variantId:second.id,quantity:3}});
+  const order = await sell({channel:"STORE",items:[{variantId:fixture.variant.id,quantity:2},{variantId:second.id,quantity:1}],payments:[{method:"CASH",amount:250}]});
+  const response = await listOrders(request("GET","/api/orders?includeItems=true&search=SAIA-M",fixture.token));
+  expect(response.status).toBe(200);
+  const { data } = await response.json();
+  expect(data).toHaveLength(1);
+  expect(data[0].id).toBe(order.id);
+  expect(data[0].items).toHaveLength(2);
+  expect(data[0].items).toEqual(expect.arrayContaining([
+    expect.objectContaining({quantity:2,variant:{product:{name:fixture.product.name}}}),
+    expect.objectContaining({quantity:1,variant:{product:{name:secondProduct.name}}}),
+  ]));
 });

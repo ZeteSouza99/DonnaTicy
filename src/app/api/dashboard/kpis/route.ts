@@ -19,20 +19,27 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from > to || to.getTime() - from.getTime() > 366 * 86_400_000) throw new ValidationError("Escolha um período válido de até 12 meses.");
     const previousFrom = params.get("from") ? new Date(from.getTime() - (to.getTime() - from.getTime()) - 1) : startOfMonthInZone(now, zone, -1);
     const previousTo = params.get("from") ? new Date(from.getTime() - 1) : comparableMonthEnd(now, zone);
-    const settings = await getOperationalSettings();
-    const where = recognizedOrders(from, to, locationId);
+    const [settings, opening] = await Promise.all([
+      getOperationalSettings(),
+      prisma.setting.findUnique({ where: { key: "dashboard_official_sales_from" }, select: { value: true } }),
+    ]);
+    const officialSalesFrom = typeof opening?.value === "string" ? opening.value : null;
+    const openingDay = officialSalesFrom ? startOfDayInZone(officialSalesFrom, zone) : null;
+    const officialStart = (date: Date) => openingDay && date < openingDay ? openingDay : date;
+    const salesFrom = officialStart(from);
+    const where = recognizedOrders(salesFrom, to, locationId);
     const location = locationId ? { locationId } : {};
     const [current, previous, cmv, statuses, channels, customers, newCustomers, lowStock, returns, daily, top] = await Promise.all([
       prisma.order.aggregate({ where, _sum: { total: true }, _count: { id: true } }),
-      prisma.order.aggregate({ where: recognizedOrders(previousFrom, previousTo, locationId), _sum: { total: true } }),
-      costOfSales(from, to, locationId, false),
-      prisma.order.groupBy({ by: ["status"], where: { deletedAt: null, placedAt: { gte: from, lte: to }, ...location }, _count: { id: true } }),
+      prisma.order.aggregate({ where: recognizedOrders(officialStart(previousFrom), previousTo, locationId), _sum: { total: true } }),
+      costOfSales(salesFrom, to, locationId, false),
+      prisma.order.groupBy({ by: ["status"], where: { deletedAt: null, placedAt: { gte: salesFrom, lte: to }, ...location }, _count: { id: true } }),
       prisma.order.groupBy({ by: ["channel"], where, _sum: { total: true }, _count: { id: true } }),
-      prisma.customer.count({ where: { deletedAt: null, isActive: true, phone: { not: "00000000000" }, orders: { some: recognizedOrders(new Date(to.getTime() - settings.activeCustomerDays * 86_400_000), to, locationId) } } }),
-      prisma.customer.count({ where: { deletedAt: null, phone: { not: "00000000000" }, createdAt: { gte: from, lte: to }, ...(locationId && { orders: { some: { locationId } } }) } }),
+      prisma.customer.count({ where: { deletedAt: null, isActive: true, phone: { not: "00000000000" }, orders: { some: recognizedOrders(officialStart(new Date(to.getTime() - settings.activeCustomerDays * 86_400_000)), to, locationId) } } }),
+      prisma.customer.count({ where: { deletedAt: null, phone: { not: "00000000000" }, createdAt: { gte: salesFrom, lte: to }, ...(locationId && { orders: { some: { locationId } } }) } }),
       lowStockCount(locationId),
       prisma.returnRequest.count({ where: { deletedAt: null, status: { notIn: ["RESOLVED", "REJECTED"] }, ...(locationId && { order: { locationId } }) } }),
-      prisma.$queryRaw<Array<{ day: string; total: number }>>`SELECT to_char(placed_at AT TIME ZONE 'UTC' AT TIME ZONE ${zone}, 'YYYY-MM-DD') AS day, SUM(total)::float8 AS total FROM orders WHERE deleted_at IS NULL AND status::text NOT IN ('CANCELLED','PENDING_PAYMENT') AND placed_at BETWEEN ${from} AND ${to} AND (${locationId ?? null}::text IS NULL OR location_id = ${locationId ?? null}) GROUP BY day ORDER BY day`,
+      prisma.$queryRaw<Array<{ day: string; total: number }>>`SELECT to_char(placed_at AT TIME ZONE 'UTC' AT TIME ZONE ${zone}, 'YYYY-MM-DD') AS day, SUM(total)::float8 AS total FROM orders WHERE deleted_at IS NULL AND (NOT pay_on_delivery OR paid_at IS NOT NULL) AND status::text NOT IN ('CANCELLED','PENDING_PAYMENT') AND placed_at BETWEEN ${salesFrom} AND ${to} AND (${locationId ?? null}::text IS NULL OR location_id = ${locationId ?? null}) GROUP BY day ORDER BY day`,
       prisma.orderItem.groupBy({ by: ["variantId"], where: { order: where }, _sum: { quantity: true, totalPrice: true }, orderBy: { _sum: { totalPrice: "desc" } }, take: 5 }),
     ]);
     const variants = await prisma.productVariant.findMany({ where: { id: { in: top.map((p) => p.variantId) } }, select: { id: true, sku: true, product: { select: { name: true } }, color: { select: { name: true } }, size: { select: { name: true } } } });
@@ -45,7 +52,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
     return NextResponse.json({
       period: { from, to, previousFrom, previousTo, timeZone: zone },
-      settings: { monthlySalesGoal: settings.monthlySalesGoal, activeCustomerDays: settings.activeCustomerDays },
+      settings: { officialSalesFrom, monthlySalesGoal: settings.monthlySalesGoal, activeCustomerDays: settings.activeCustomerDays },
       kpis: { faturamentoMes: revenue, crescimentoVsMesAnterior: prev > 0 ? Math.round((revenue - prev) / prev * 10000) / 100 : null,
         margemBruta: revenue ? Math.round((revenue - cmv) / revenue * 10000) / 100 : 0,
         ticketMedio: current._count.id ? revenue / current._count.id : 0, totalPedidosMes: current._count.id,

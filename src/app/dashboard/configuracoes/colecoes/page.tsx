@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Trash2, Pencil, Save, X, Loader2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -44,7 +45,6 @@ function toPayload(form: FormData): { name: string; code: string; season: string
 export default function ColecoesPage(): React.ReactNode {
   const router = useRouter();
   const [collections, setCollections] = useState<CollectionsResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
@@ -55,20 +55,18 @@ export default function ColecoesPage(): React.ReactNode {
   const [editForm, setEditForm] = useState<FormData>(INITIAL_FORM);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const fetchCollections = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await clientFetch<CollectionsResponse>("/api/catalog/collections?limit=200");
+      const data = await clientFetch<CollectionsResponse>("/api/catalog/collections?limit=200", { signal });
+      setError(null);
       setCollections(data);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar coleções.");
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchCollections(); }, [fetchCollections]);
+  const { loading: isLoading, refresh: fetchCollections } = useRemoteLoad(loadRemote);
 
   async function handleCreate(e: React.FormEvent): Promise<void> {
     e.preventDefault();

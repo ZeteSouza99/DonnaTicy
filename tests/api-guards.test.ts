@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 const API_DIR = join(process.cwd(), "src/app/api");
 // Sem sessão por definição.
 const PUBLIC_ROUTES = new Set(["auth/login", "auth/logout", "health", "maintenance"]);
-// Só exigem estar logado, qualquer papel.
+// A sessão já precisa pertencer ao administrador principal.
 const AUTH_ONLY_ROUTES = new Set(["auth/me", "auth/change-password", "auth/mfa", "search"]);
 
 function routeFiles(dir: string): string[] {

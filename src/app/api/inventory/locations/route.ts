@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { LocationType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { handleApiError } from "@/lib/errors";
+import { handleApiError, ConflictError } from "@/lib/errors";
 import { getPaginationParams, paginate } from "@/lib/pagination";
 import { createLocationSchema } from "@/schemas/inventory";
 import { createAuditLog, getClientIp } from "@/lib/audit";
@@ -16,8 +16,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const type = parseEnumParam(searchParams.get("type"), LocationType, "type");
 
     const where = {
-      deletedAt: null,
+      deletedAt: null, isActive: true,
       ...(type && { type }),
+      ...(searchParams.get("active") === "true" && { isActive: true }),
     };
 
     const [data, total] = await Promise.all([
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const body = await request.json();
     const input = createLocationSchema.parse(body);
 
+    if (await prisma.location.count({where:{deletedAt:null,isActive:true}})) throw new ConflictError("A loja já está cadastrada.");
     const location = await prisma.location.create({ data: input });
 
     await createAuditLog(

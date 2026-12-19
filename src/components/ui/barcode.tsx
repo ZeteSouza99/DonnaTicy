@@ -1,6 +1,7 @@
 "use client";
 
 import { encodeEan13, onlyDigits } from "@/lib/barcode";
+import { ean8Bits } from "../../../print-service/label-layout";
 
 interface BarcodeProps {
   /** EAN-13 completo (13 dígitos). */
@@ -25,7 +26,7 @@ export function Barcode({
   showValue = true,
   className,
 }: BarcodeProps): React.ReactNode {
-  const bits = encodeEan13(value);
+  const bits = ean8Bits(value) || encodeEan13(value);
   const digits = onlyDigits(value);
 
   if (!bits) {

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createUserSchema, loginSchema, mfaActionSchema, strongPasswordSchema } from "@/schemas/auth";
+import { loginSchema, mfaActionSchema, strongPasswordSchema } from "@/schemas/auth";
 
 let sanitizePayload: (payload: Record<string, unknown>) => Record<string, unknown>;
 
@@ -14,7 +14,7 @@ describe("sanitizePayload", () => {
     const result = sanitizePayload({
       code: "PED-2609-ABC123",
       customer: { fullName: "Ana", cpf: "12345678901", addresses: [{ city: "Curitiba", phone: "41999999999" }] },
-      email: "ana@loja.com",
+      email: "contato993118@example.invalid",
       birthDate: new Date("1990-01-01"),
       password: "",
     });
@@ -34,10 +34,8 @@ describe("sanitizePayload", () => {
 });
 
 describe("schemas de autenticação", () => {
-  it("normaliza o e-mail de login e de cadastro", () => {
-    expect(loginSchema.parse({ email: "  Dav@DonnaTicy.com ", password: "123456" }).email).toBe("dav@donnaticy.com");
-    const user = createUserSchema.parse({ email: "ANA@Loja.com", password: "Senha-Forte1", name: "Ana", role: "SELLER" });
-    expect(user.email).toBe("ana@loja.com");
+  it("normaliza o e-mail de login", () => {
+    expect(loginSchema.parse({ email: "  contato8bfbb7@example.invalid ", password: "123456" }).email).toBe("contato8bfbb7@example.invalid");
   });
 
   it("exige senha forte", () => {
@@ -46,7 +44,7 @@ describe("schemas de autenticação", () => {
   });
 
   it("aceita só código TOTP de 6 dígitos", () => {
-    expect(loginSchema.safeParse({ email: "a@b.com", password: "123456", code: "12345" }).success).toBe(false);
+    expect(loginSchema.safeParse({ email: "contatofb98d4@example.invalid", password: "123456", code: "12345" }).success).toBe(false);
     expect(mfaActionSchema.safeParse({ action: "enable", code: " 123456 " }).success).toBe(true);
     expect(mfaActionSchema.safeParse({ action: "disable", code: "123456" }).success).toBe(false);
   });

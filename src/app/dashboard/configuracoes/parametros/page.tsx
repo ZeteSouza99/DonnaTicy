@@ -10,10 +10,10 @@ import { clientFetch } from "@/lib/client-fetch";
 import { DEFAULT_OPERATIONAL_SETTINGS, type OperationalSettings } from "@/lib/operational-settings";
 export default function ParametersPage() {
  const { data, loading, error, refresh } = useApiQuery<OperationalSettings>("/api/settings");
- const [form,setForm] = useState(DEFAULT_OPERATIONAL_SETTINGS), [busy,setBusy] = useState(false), [message,setMessage] = useState("");
+ const [draft,setForm] = useState<OperationalSettings | null>(null), [busy,setBusy] = useState(false), [message,setMessage] = useState("");
  const [saveError,setSaveError] = useState<string|null>(null);
  const user = useSessionUser(), editable = can(user.role,"settings","manage");
- useEffect(() => { if(data) setForm(data); },[data]);
+ const form = draft ?? data ?? DEFAULT_OPERATIONAL_SETTINGS;
  useEffect(() => { if(!data || JSON.stringify(form) === JSON.stringify(data)) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload",warn); return () => window.removeEventListener("beforeunload",warn); },[form,data]);
  async function save(e: React.FormEvent) { e.preventDefault(); setBusy(true); setMessage(""); setSaveError(null); try { await clientFetch("/api/settings",{method:"PUT",body:form}); setMessage("Parâmetros salvos."); refresh(); } catch(e) {setSaveError(e instanceof Error ? e.message : "Erro ao salvar.");} finally {setBusy(false);} }
  if(loading && !data) return <LoadingSpinner />;

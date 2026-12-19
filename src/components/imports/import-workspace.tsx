@@ -9,12 +9,13 @@ import { InvoiceImport } from "./invoice-import";
 import { SpreadsheetImport } from "./spreadsheet-import";
 
 const formatLabels: Record<ImportFormat, string> = { xlsx: "Planilha Excel", xml: "XML da NF-e", pdf: "PDF da nota", photo: "Fotos da nota" };
-export default function ImportWorkspace() {
+export default function ImportWorkspace({initialId="",sheet=false}:{initialId?:string;sheet?:boolean}) {
   const [files, setFiles] = useState<File[]>([]);
-  const [format, setFormat] = useState<ImportFormat>("pdf");
+  const [format, setFormat] = useState<ImportFormat>(initialId?(sheet?"xlsx":"xml"):"pdf");
   const [error, setError] = useState("");
+  const [linkedJob,setLinkedJob]=useState(initialId);
   const [busy, setBusy] = useState(false);
-  const [locked, setLocked] = useState(false);
+  const [locked, setLocked] = useState(Boolean(initialId));
   const [version, setVersion] = useState(0);
   const [inputVersion, setInputVersion] = useState(0);
   function selectFiles(input: HTMLInputElement) {
@@ -26,7 +27,7 @@ export default function ImportWorkspace() {
   }
   function reset() {
     if (locked && !window.confirm("Escolher outro arquivo? Salve a conferência atual se quiser continuar depois. Alterações não salvas nesta tela serão descartadas.")) return;
-    setFiles([]); setLocked(false); setError(""); setVersion(v => v + 1); setInputVersion(v => v + 1);
+    setLinkedJob("");setFiles([]); setLocked(false); setError(""); setVersion(v => v + 1); setInputVersion(v => v + 1);
   }
   return <div className="mx-auto max-w-5xl space-y-6">
     <PageHeader title="Importar produtos e estoque" description="Envie XLSX, XML, PDF ou fotos. Confira os dados antes de confirmar a entrada." actions={<Link className="btn-secondary" href="/dashboard/notas-fiscais">Voltar às entradas</Link>}/>
@@ -48,7 +49,7 @@ export default function ImportWorkspace() {
       <button className="btn-secondary" aria-pressed={format === "xlsx"} disabled={busy} onClick={() => setFormat("xlsx")}>Histórico de planilhas</button>
     </div>}
     {format === "xlsx"
-      ? <SpreadsheetImport key={version} file={files[0] ?? null} onBusyChange={setBusy} onStart={() => setLocked(true)}/>
-      : <InvoiceImport key={version} files={files} onBusyChange={setBusy} onStart={() => setLocked(true)}/>}
+      ? <SpreadsheetImport initialId={linkedJob} key={version} file={files[0] ?? null} onBusyChange={setBusy} onStart={() => setLocked(true)}/>
+      : <InvoiceImport initialId={linkedJob} key={version} files={files} onBusyChange={setBusy} onStart={() => setLocked(true)}/>}
   </div>;
 }

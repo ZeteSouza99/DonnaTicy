@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { CostCenterType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { handleApiError, ForbiddenError } from "@/lib/errors";
+import { handleApiError } from "@/lib/errors";
 import { getPaginationParams, paginate } from "@/lib/pagination";
 import { createCostCenterSchema } from "@/schemas/financial";
 import { createAuditLog, getClientIp } from "@/lib/audit";
@@ -50,9 +50,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await requirePermission(request, "financial", "write");
-    if (session.role === "SELLER") {
-      throw new ForbiddenError("Seu perfil não pode criar centros de custo.");
-    }
     const body = await request.json();
     const input = createCostCenterSchema.parse(body);
 

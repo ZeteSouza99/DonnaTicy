@@ -6,7 +6,7 @@ Os arquivos em [architecture/](./architecture/) descrevem uma visão-alvo herdad
 
 ## Caminho de uma requisição
 
-1. [src/proxy.ts](../src/proxy.ts) confere a assinatura do JWT no cookie `session`, aplica a matriz de permissões pelo prefixo da URL e injeta `x-request-id`.
+1. [src/proxy.ts](../src/proxy.ts) confere a assinatura do JWT no cookie `session`, confere o perfil administrativo e injeta `x-request-id`.
 2. Páginas em `src/app/dashboard/` são client components que buscam dados em `/api` com [client-fetch.ts](../src/lib/client-fetch.ts). O layout do dashboard roda no servidor e barra sessão revogada e senha provisória.
 3. Cada rota em `src/app/api/` chama `requirePermission(request, recurso, ação)`, valida o corpo com um schema Zod de `src/schemas/`, acessa o banco pelo Prisma e devolve erros por `handleApiError`.
 
@@ -14,7 +14,7 @@ O proxy só confere a assinatura do token. Revogação (logout, troca de senha, 
 
 ## Autorização
 
-[src/lib/permissions.ts](../src/lib/permissions.ts) tem a matriz papel × recurso × ação (`read`, `write`, `manage`). O proxy, os handlers e o menu lateral usam a mesma matriz. Um recurso novo precisa entrar nela e nos dois mapas de prefixo do mesmo arquivo.
+O banco admite uma única marca `users.primary_admin = true`, exclusiva de um `SUPER_ADMIN`. Login, layout do painel e APIs privadas verificam a identidade da conta, seu estado e as revogações. Um token de outra conta é recusado mesmo que ela tenha sido administradora. Os papéis e vínculos antigos permanecem no banco para consultas históricas. Vendas novas registram o administrador autenticado como responsável. O desconto é aplicado diretamente no PDV.
 
 ## Regras de negócio
 
@@ -51,7 +51,7 @@ Cada posição (`stock_positions`) tem o saldo físico (`quantity`) e o reservad
 PENDING_PAYMENT → PAID → PICKING → PACKED → SHIPPED → IN_TRANSIT → OUT_FOR_DELIVERY → DELIVERED
 ```
 
-`PENDING_PAYMENT`, `PAID` e `PICKING` aceitam cancelamento. O cancelamento devolve estoque ou reserva, cancela a receita pendente, registra a obrigação de reembolso do que já foi recebido e restitui cupom e vale-troca. Pedido remoto sem pagamento confirmado em `PENDING_ORDER_TTL_HOURS` (48 por padrão) é cancelado pelo cron.
+O cancelamento exige motivo. Antes da separação ele libera a reserva. Depois da saída física, inclusive no balcão entregue, a confirmação de retorno das peças recompõe o estoque da loja. O cancelamento devolve estoque ou reserva, cancela a receita pendente, registra a obrigação de reembolso do que já foi recebido e restitui cupom e vale-troca. Pedido remoto sem pagamento confirmado em `PENDING_ORDER_TTL_HOURS` (48 por padrão) é cancelado pelo cron.
 
 ### Dinheiro
 
@@ -69,15 +69,17 @@ Não há integração com gateway de pagamento. Os pagamentos são registrados c
 
 A Vercel chama `GET /api/maintenance` todo dia às 12:00 UTC ([vercel.json](../vercel.json)). A rota exige `Authorization: Bearer <CRON_SECRET>` em todos os ambientes. Executa expiração de pedidos e vales, limpeza, automações internas e avanço de importações pendentes. Falhas de etapas são registradas em logs estruturados e a resposta é 503 quando uma etapa falha. `GET /api/health` apenas verifica a conexão, sem alterar registros.
 
+Pedidos com pagamento na entrega podem seguir diretamente de PENDING_PAYMENT para PICKING. A confirmação de DELIVERED registra o recebimento se ele ainda estava pendente. Consulte o [guia de vendas e homologação](vendas-loja-unica.md).
+
 ## Banco e migrações
 
 O schema está em [prisma/schema.prisma](../prisma/schema.prisma) e as migrações em `prisma/migrations/`. A aplicação usa `DATABASE_URL` (endpoint com pooler) e o Prisma Migrate usa `DIRECT_DATABASE_URL` (endpoint direto), porque o pooler em modo transação trava os comandos do Migrate.
 
-`npm run build` não aplica migrações. Rode `npm run db:deploy` antes de publicar código que dependa de uma migração nova.
+`npm run build` não aplica migrações. Em produção a Vercel executa `db:deploy` antes de compilar. Em prévia é necessário preparar o banco correspondente.
 
 ## Fora do Next.js
 
-- [print-service/](../print-service/) é um servidor Express que roda no computador do caixa, em `127.0.0.1:5555`, e envia ESC/POS para a impressora térmica. O PDV só o chama quando `NEXT_PUBLIC_FEATURE_RECEIPT_PRINTING` é `true`. Se o serviço não responde, o comprovante sai por `window.print()`.
+- [print-service/](../print-service/) é um servidor Express que roda no computador do caixa, em `127.0.0.1:15555`, e envia ESC/POS para a impressora térmica. O PDV só o chama quando `NEXT_PUBLIC_FEATURE_RECEIPT_PRINTING` é `true`. Se o serviço estiver indisponível antes do envio, o comprovante abre no navegador. Após um envio sem confirmação, o caixa oferece reimpressão explícita.
 - O QR Code Pix da mensalidade do sistema é montado no navegador por [src/lib/pix.ts](../src/lib/pix.ts), sem chamada a banco ou gateway.
 
 ## Testes e CI

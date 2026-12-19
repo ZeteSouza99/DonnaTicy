@@ -21,7 +21,7 @@ function loadConfig() {
   return {
     installationId: file.installationId || null,
     printerName: process.env.PRINTER_NAME || file.printerName || 'MP-4200 TH',
-    allowedOrigins: allowedOrigins.length > 0 ? allowedOrigins : ['http://localhost:3000'],
+    allowedOrigins: allowedOrigins.length > 0 ? allowedOrigins : ['https://example.invalid'],
   }
 }
 
@@ -65,12 +65,14 @@ app.post('/print', async (req, res) => {
   try {
     switch (type) {
       case 'sale_receipt':
+      case 'sale_receipt_delivery':
         buffer = buildSaleReceipt(data, store || {})
         break
       case 'product_labels':
         buffer = buildProductLabels(data.labels)
         break
       case 'product_label_strip':
+      case 'product_label_strip_factory_ean':
         buffer = await buildLabelStrip(data.labels)
         break
       default:

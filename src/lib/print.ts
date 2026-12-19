@@ -10,7 +10,7 @@
 
 import { brand } from "./brand";
 
-import { renderReceiptHtml, type SaleReceiptData, type StoreInfo } from "../../print-service/receipt-layout";
+import { DEFAULT_EXCHANGE_POLICY, renderReceiptHtml, type SaleReceiptData, type StoreInfo } from "../../print-service/receipt-layout";
 import { renderProductLabelsHtml, type ProductLabelData } from "../../print-service/label-layout";
 export type { SaleReceiptData, ReceiptItem, ReceiptPayment } from "../../print-service/receipt-layout";
 export type { ProductLabelData } from "../../print-service/label-layout";
@@ -27,7 +27,7 @@ function storeInfo(): StoreInfo {
   return {
     storeName: brand.name === "DonnaTicy" ? "Donna Ticy" : brand.name,
     storeTagline: process.env.NEXT_PUBLIC_RECEIPT_TAGLINE ?? "MODA FITNESS",
-    exchangePolicy: process.env.NEXT_PUBLIC_RECEIPT_EXCHANGE_POLICY,
+    exchangePolicy: process.env.NEXT_PUBLIC_RECEIPT_EXCHANGE_POLICY ?? DEFAULT_EXCHANGE_POLICY,
     instagram: process.env.NEXT_PUBLIC_STORE_INSTAGRAM ?? "@donnaticy",
     timeZone: process.env.NEXT_PUBLIC_RECEIPT_TIMEZONE || "America/Manaus",
     storeCnpj: process.env.NEXT_PUBLIC_STORE_CNPJ || undefined,
@@ -58,22 +58,6 @@ async function isPrintServiceOnline(): Promise<boolean> {
   }
   serviceHealthCache = { online, checkedAt: now };
   return online;
-}
-
-async function printViaService(data: SaleReceiptData, store: StoreInfo): Promise<boolean> {
-  if (!(await isPrintServiceOnline())) return false;
-  try {
-    const response = await fetch(`${PRINT_SERVICE_URL}/print`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "sale_receipt", data, store }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    return response.ok;
-  } catch {
-    serviceHealthCache = null;
-    return false;
-  }
 }
 
 // ===== Fallback HTML (80mm via window.print) =====
@@ -146,16 +130,27 @@ export async function printTestReceipt(): Promise<string> {
   return printer;
 }
 
-/** Imprime o comprovante: serviço local primeiro, fallback HTML. Nunca lança. */
+/** Após enviar ao spooler, só o operador pode autorizar uma nova via. */
 export async function printSaleReceipt(sale: SaleReceiptData): Promise<void> {
+  const jobType=sale.shippingCost?"sale_receipt_delivery":"sale_receipt";
   const store = storeInfo();
-  try {
-    const printed = await printViaService(sale, store);
-    if (printed) return;
+  if (!(await isPrintServiceOnline())) {
     printHtml(renderReceiptHtml(sale, store));
-  } catch {
-    // Impressão nunca deve quebrar o fluxo de venda.
+    return;
   }
+  try {
+    const response = await fetch(`${PRINT_SERVICE_URL}/print`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: jobType, data: sale, store }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const result=await response.json();
+    if (response.ok && result.success === true) return;
+    if(jobType==="sale_receipt_delivery" && response.status===400 && result.error==="Tipo de impressão inválido: sale_receipt_delivery"){printHtml(renderReceiptHtml(sale,store));return;}
+  } catch {
+    serviceHealthCache = null;
+  }
+  throw new Error("Venda confirmada. Confira se o recibo saiu antes de reimprimir.");
 }
 
 /**
@@ -163,13 +158,14 @@ export async function printSaleReceipt(sale: SaleReceiptData): Promise<void> {
  * Só usa o navegador antes do envio ou após uma recusa explícita do tipo.
  */
 export async function printProductLabels(labels: ProductLabelData[]): Promise<"service" | "browser"> {
+  const jobType=labels.some(label=>label.simple) ? "product_label_strip_factory_ean" : "product_label_strip";
   if (await isPrintServiceOnline()) {
     let response: Response;
     try {
       response = await fetch(`${PRINT_SERVICE_URL}/print`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "product_label_strip", data: { labels } }),
+        body: JSON.stringify({ type: jobType, data: { labels } }),
         signal: AbortSignal.timeout(30_000),
       });
     } catch {
@@ -179,7 +175,7 @@ export async function printProductLabels(labels: ProductLabelData[]): Promise<"s
     const result = await response.json().catch(() => null);
     if (response.ok && result?.success === true) return "service";
     const error = typeof result?.error === "string" ? result.error : "";
-    if (!(response.status === 400 && error === "Tipo de impressão inválido: product_label_strip")) {
+    if (!(response.status === 400 && error === `Tipo de impressão inválido: ${jobType}`)) {
       throw new Error(error || "O serviço não confirmou o envio à fila.");
     }
   }

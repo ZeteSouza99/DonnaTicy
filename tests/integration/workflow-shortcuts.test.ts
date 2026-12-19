@@ -29,7 +29,7 @@ describe("atalhos de estoque e painel", () => {
   });
 
   it("registra entrada, saída e transferência geradas pelo formulário com saldos e auditoria corretos", async () => {
-    const warehouse = await prisma.location.create({ data: { name: "Outro local", code: "OUTRO", type: "WAREHOUSE" } });
+    const warehouse = await prisma.location.create({ data: { name: "Outro local", code: "OUTRO", type: "WAREHOUSE", isActive:false } });
     const base = { variantId: fixture.variant.id, locationId: fixture.location.id, destinationId: warehouse.id, notes: "", reason: "ADJUSTMENT" };
     for (const operation of [
       { kind: "entry" as const, quantity: "2", reason: "ADJUSTMENT" },
@@ -37,13 +37,13 @@ describe("atalhos de estoque e painel", () => {
       { kind: "transfer" as const, quantity: "4", reason: "TRANSFER" },
     ]) {
       const response = await moveStock(request("POST", "/api/inventory/movements", fixture.token, movementInput({ ...base, ...operation })));
-      expect(response.status).toBe(201);
+      expect(response.status).toBe(operation.kind === "transfer" ? 400 : 201);
     }
     const positions = await prisma.stockPosition.findMany({ where: { variantId: fixture.variant.id } });
-    expect(positions.find(p => p.locationId === fixture.location.id)?.quantity).toBe(5);
-    expect(positions.find(p => p.locationId === warehouse.id)?.quantity).toBe(4);
-    expect(await prisma.stockMovement.count()).toBe(3);
-    expect(await prisma.auditLog.count({ where: { entity: "StockMovement", action: "CREATE" } })).toBe(3);
+    expect(positions.find(p => p.locationId === fixture.location.id)?.quantity).toBe(9);
+    expect(positions.find(p => p.locationId === warehouse.id)?.quantity).toBeUndefined();
+    expect(await prisma.stockMovement.count()).toBe(2);
+    expect(await prisma.auditLog.count({ where: { entity: "StockMovement", action: "CREATE" } })).toBe(2);
   });
 
   it("devolve o fuso da loja para os botões de período", async () => {

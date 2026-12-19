@@ -21,7 +21,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const { revenue, cogs, taxes, fees, expenses, refunds, netRevenue, grossProfit, contributionMargin, operatingProfit } = await financialTotals(startDate, endDate, locationId);
 
     return NextResponse.json({
-      period: { from: startDate, to: endDate },
+      timeZone: serverEnv().APP_TIMEZONE, period: { from: startDate, to: endDate },
       dre: {
         receitaBruta: revenue,
         deducoesImpostos: taxes,

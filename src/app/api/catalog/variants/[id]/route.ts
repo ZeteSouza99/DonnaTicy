@@ -1,8 +1,10 @@
+import { archiveCatalog } from "@/services/catalog-archive-service";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { handleApiError, NotFoundError } from "@/lib/errors";
+import { handleApiError, NotFoundError, ValidationError } from "@/lib/errors";
 import { updateVariantSchema } from "@/schemas/catalog";
+import { factoryEanError, isFactoryEan } from "@/lib/barcode";
 import { createAuditLog, getClientIp } from "@/lib/audit";
 
 interface RouteParams {
@@ -42,6 +44,11 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
 
     const existing = await prisma.productVariant.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new NotFoundError("Variante");
+    if(input.flavor!==undefined && !await prisma.product.count({where:{id:existing.productId,category:{stockGroup:"SUPPLEMENT"}}})) throw new ValidationError("O campo sabor pertence ao grupo Suplementos.");
+    if ((input.colorId || input.sizeId || input.barcode !== undefined) && await prisma.product.count({where:{id:existing.productId,simple:true}})) {
+      if (input.colorId || input.sizeId) throw new ValidationError("Produto simples não possui grade editável.");
+      if (!isFactoryEan(input.barcode ?? "")) throw new ValidationError(factoryEanError);
+    }
 
     const variant = await prisma.productVariant.update({
       where: { id },
@@ -72,18 +79,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
     const session = await requirePermission(request, "catalog", "manage");
     const { id } = await params;
 
-    const existing = await prisma.productVariant.findFirst({ where: { id, deletedAt: null } });
-    if (!existing) throw new NotFoundError("Variante");
-
-    await prisma.productVariant.update({ where: { id }, data: { deletedAt: new Date() } });
-
-    await createAuditLog(
-      { session, ipAddress: getClientIp(request) },
-      "DELETE",
-      "ProductVariant",
-      id,
-    );
-
+    await archiveCatalog([id], "variant", session, getClientIp(request));
     return NextResponse.json({ message: "Variante removida com sucesso." });
   } catch (error) {
     return handleApiError(error);

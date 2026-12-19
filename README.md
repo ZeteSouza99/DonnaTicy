@@ -23,6 +23,12 @@ Esta pasta foi criada como uma cópia funcional da estrutura principal, sem mant
 4. Em produção, defina também `CRON_SECRET` (16 caracteres ou mais). Sem ele o servidor não sobe, porque a manutenção diária depende dele.
 5. Não versionar o `.env.local` real.
 
+## Conta administradora única
+
+Somente a conta marcada como administradora principal pode entrar e operar o ERP. O administrador faz vendas, aplica descontos e realiza trocas em locais ativos. A tela **Minha Conta** permite trocar a senha e configurar o segundo fator.
+
+A migração `20261125000200_single_admin` reconhece a conta existente quando há exatamente um superadministrador ativo. Em uma instalação nova, configure `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD` e execute `npm run users:admins` após preparar o banco. Se houver vários superadministradores legados, o mesmo comando usa `SEED_ADMIN_EMAIL` para escolher explicitamente um deles, preservando a senha, o segundo fator e o histórico. A escolha fica gravada no banco. Repetir o comando com outro e-mail não substitui o administrador.
+
 ## Comandos
 
 ```bash
@@ -49,3 +55,9 @@ Os valores do branding da DonnaTicy já vêm como padrão em `src/lib/brand.ts` 
 ## Observação importante
 
 Este projeto ainda precisa receber os secrets reais do ambiente da DonnaTicy antes de subir em produção ou testar com dados reais.
+
+## Homologação e regras operacionais
+
+Consulte a [homologação de 25/11/2026](docs/homologacao-2026-11-25.md) para a configuração inicial do administrador e da cobrança, os critérios de estoque e relatórios e o ensaio da migração.
+
+[Cancelamento, pagamento na entrega, loja única e testes no Chrome](docs/vendas-loja-unica.md)

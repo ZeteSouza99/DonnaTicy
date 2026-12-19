@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ShoppingBag, Wallet, Target, TrendingUp, RefreshCw, AlertTriangle, Users, RotateCcw, Plus, Package, FileInput, ArrowLeftRight, PackagePlus } from "lucide-react";
+import { ArrowUpRight, ShoppingBag, Wallet, Target, TrendingUp, RefreshCw, AlertTriangle, Users, RotateCcw, Plus, Package } from "lucide-react";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { useSessionUser } from "@/components/layout/session-context";
 import { PageHeader } from "@/components/ui/page-header";
@@ -36,17 +36,22 @@ export default function DashboardPage() {
  const maxChannel = Math.max(...data.breakdowns.pedidosPorCanal.map((c) => c.total),1);
  const goal = data.settings.monthlySalesGoal;
  const quickActions = [
-  { allowed: can(user.role,"imports","write")&&can(user.role,"catalog","read"), href:"/dashboard/catalogo/importar", label:"Receber mercadorias", detail:"Importar planilha, XML, PDF ou foto", icon:FileInput },
-  { allowed: can(user.role,"catalog","write"), href:"/dashboard/catalogo/novo", label:"Cadastrar produto", detail:"Criar produto, cores e tamanhos", icon:PackagePlus },
-  { allowed: can(user.role,"inventory","write"), href:"/dashboard/estoque/movimentar", label:"Movimentar estoque", detail:"Entrada, saída ou transferência", icon:ArrowLeftRight },
+  { allowed: can(user.role,"imports","write")&&can(user.role,"catalog","read"), href:"/dashboard/catalogo/importar", label:"Receber mercadorias" },
+  { allowed: can(user.role,"catalog","write"), href:"/dashboard/catalogo/novo", label:"Cadastrar produto" },
+  { allowed: can(user.role,"inventory","write"), href:"/dashboard/estoque/movimentar", label:"Movimentar estoque" },
  ].filter(action=>action.allowed);
  function selectPeriod(preset: "today" | "week" | "month") {
   const range=dashboardPeriod(preset,new Date(),data!.period.timeZone);
   setFrom(range.from);setTo(range.to);
  }
  return <div className="space-y-6" aria-busy={loading}>
-  <PageHeader title="Visão geral" description={`Olá, ${user.name.split(" ")[0]}. Acompanhe o movimento da sua operação.`} actions={<>{can(user.role,"orders","write") && <Link href="/dashboard/vendas" className="btn-primary"><Plus size={17} />Nova venda</Link>}<button className="btn-secondary" onClick={refresh} aria-label="Atualizar indicadores"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button></>} />
-  {quickActions.length>0&&<nav aria-label="Atalhos do dia a dia" className="grid gap-3 sm:grid-cols-3">{quickActions.map(({href,label,detail,icon:Icon})=><Link key={href} href={href} className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 hover:border-brand-400 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-600"><Icon size={22} className="shrink-0 text-brand-600"/><span className="min-w-0 flex-1"><strong className="block text-sm">{label}</strong><span className="text-xs text-gray-500">{detail}</span></span><ArrowUpRight size={16}/></Link>)}</nav>}
+  <PageHeader title="Visão geral" description={`Olá, ${user.name.split(" ")[0]}. Acompanhe o movimento da sua operação.`} actions={<>
+    <nav aria-label="Atalhos do dia a dia" className="dashboard-shortcuts">
+      {quickActions.map(({href, label}) => <Link key={href} href={href} className="btn-primary">{label}</Link>)}
+      {can(user.role,"orders","write") && <Link href="/dashboard/vendas" className="btn-primary"><Plus size={17} />Nova venda</Link>}
+    </nav>
+    <button className="btn-secondary" onClick={refresh} aria-label="Atualizar indicadores"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button>
+  </>} />
   <div className="grid grid-cols-2 items-end gap-3 rounded-xl sm:flex sm:flex-wrap border border-gray-200 bg-white p-3">
    <label className="min-w-0 flex-1"><span className="field-label">De</span><input type="date" aria-label="Data inicial" className="field-input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
    <label className="min-w-0 flex-1"><span className="field-label">Até</span><input type="date" aria-label="Data final" className="field-input" value={to} onChange={(e) => setTo(e.target.value)} /></label>

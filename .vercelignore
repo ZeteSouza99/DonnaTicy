@@ -10,6 +10,10 @@ VERCEL_ENV.txt
 *.pfx
 *.dump
 *.bak
+/.db-backup/
+/docs/import-template/
+/.next-preview/
+/scripts/tmp-*.mjs
 
 # Serviço local de impressão (roda no PC da loja, não na Vercel).
 print-service/*

@@ -1,9 +1,17 @@
+import type { ProductionOrderStatus } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { handleApiError, NotFoundError } from "@/lib/errors";
+import { handleApiError, NotFoundError, ValidationError } from "@/lib/errors";
 import { updateProductionStatusSchema } from "@/schemas/purchasing";
 import { createAuditLog, getClientIp } from "@/lib/audit";
+
+const transitions: Record<ProductionOrderStatus, ProductionOrderStatus[]> = {
+  DRAFT: ["APPROVED", "CANCELLED"], APPROVED: ["MATERIAL_SENT", "CANCELLED"],
+  MATERIAL_SENT: ["IN_PRODUCTION"], IN_PRODUCTION: ["PARTIAL_DELIVERY", "QUALITY_INSPECTION"],
+  PARTIAL_DELIVERY: ["IN_PRODUCTION", "QUALITY_INSPECTION"], QUALITY_INSPECTION: ["REWORK", "COMPLETED"],
+  REWORK: ["IN_PRODUCTION", "QUALITY_INSPECTION"], COMPLETED: [], CANCELLED: [],
+};
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -52,10 +60,16 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     const existing = await prisma.productionOrder.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new NotFoundError("Ordem de produção");
 
-    const data: Record<string, unknown> = { status: input.status };
-    if (input.status === "COMPLETED") data.completedAt = new Date();
+    if (existing.status === input.status) return NextResponse.json(existing);
+    if (!transitions[existing.status].includes(input.status)) throw new ValidationError("Etapa inválida para esta ordem.");
+    const data = {
+      status: input.status,
+      ...(input.status === "COMPLETED" && { actualCompleteAt: new Date() }),
+      ...(input.status === "MATERIAL_SENT" && { materialSentAt: new Date() }),
+      ...(input.status === "IN_PRODUCTION" && !existing.actualStartAt && { actualStartAt: new Date() }),
+    };
 
-    const order = await prisma.productionOrder.update({ where: { id }, data });
+    const order = await prisma.productionOrder.update({ where: { id, status: existing.status, deletedAt: null }, data });
 
     await createAuditLog(
       { session, ipAddress: getClientIp(request) },
@@ -86,7 +100,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
       );
     }
 
-    await prisma.productionOrder.update({ where: { id }, data: { deletedAt: new Date() } });
+    await prisma.productionOrder.update({ where: { id, status: "DRAFT", deletedAt: null }, data: { deletedAt: new Date() } });
 
     await createAuditLog(
       { session, ipAddress: getClientIp(request) },

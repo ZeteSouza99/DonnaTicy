@@ -105,10 +105,10 @@ async function main(): Promise<void> {
     create: { code: "DEFAULT", name: "Padrão", isActive: true },
   });
 
-  const location = await prisma.location.upsert({
-    where: { code: "MATRIZ" },
+  const location = await prisma.location.findFirst({where:{type:"STORE",isActive:true,deletedAt:null}}) ?? await prisma.location.upsert({
+    where: { code: "LOJA" },
     update: {},
-    create: { code: "MATRIZ", name: "Estoque Matriz", type: "WAREHOUSE", isActive: true },
+    create: { code: "LOJA", name: "Loja", type: "STORE", isActive: true },
   });
 
   const users = await prisma.user.count({ where: { deletedAt: null } });

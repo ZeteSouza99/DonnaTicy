@@ -14,7 +14,7 @@ function buildSaleReceipt(sale, store = {}) {
   esc.alignCenter().boldOn().line('COMPROVANTE DE VENDA').boldOff().line('NÃO É DOCUMENTO FISCAL')
   if (sale.reprint) esc.boldOn().line('2ª VIA').boldOff()
   esc.alignLeft().leftRight(`Pedido ${sale.code}`, receiptDate(sale.createdAt, store.timeZone))
-  if (sale.sellerName) esc.leftRight('Vendedor(a):', sale.sellerName)
+  if (sale.sellerName) esc.leftRight('Atendimento:', sale.sellerName)
   if (sale.customerName) esc.leftRight('Cliente:', sale.customerName)
   esc.dashedLine().boldOn().leftRight('ITEM / QTD x UNIT', 'TOTAL').boldOff()
   for (const item of sale.items || []) {
@@ -22,6 +22,7 @@ function buildSaleReceipt(sale, store = {}) {
     esc.leftRight(`${item.quantity} x ${money(item.unitPrice)}`, money(item.totalPrice))
   }
   esc.dashedLine().leftRight(details.subtotalLabel, money(sale.subtotal))
+  if(sale.shippingCost)esc.leftRight("Frete",money(sale.shippingCost))
   for (const deduction of details.deductions) esc.leftRight(deduction.label, `-${money(deduction.amount)}`)
   esc.boldOn().sizeDoubleHeight().leftRight('TOTAL', money(sale.total)).sizeNormal().boldOff()
   esc.dashedLine().boldOn().line('PAGAMENTO').boldOff()

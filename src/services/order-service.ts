@@ -1,27 +1,22 @@
 import { allocateCents } from "@/lib/allocations";
+import { activeCashForSale } from "./cash-register";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { ValidationError, ConflictError, ForbiddenError } from "@/lib/errors";
-import { calculateDiscount, isDiscountRequestExpired } from "@/lib/discount-approval";
+import { ValidationError, ConflictError } from "@/lib/errors";
 import {
   PAYMENT_TOLERANCE,
   calculateCouponDiscount,
   capManualDiscount,
   paymentsCoverTotal,
 } from "@/lib/order-totals";
-import { REQUIRE_DISCOUNT_APPROVAL } from "@/lib/features";
 import { fromCents, toCents } from "@/lib/money";
-import { can } from "@/lib/permissions";
 import { createOrderSchema } from "@/schemas/sales";
 import { createAuditLogTx } from "@/lib/audit";
 import { generateCode } from "@/lib/code-generator";
 import type { JwtPayload } from "@/lib/auth";
-import { deductAvailableStock, lockStockPositions } from "./stock-lock";
+import { assertUsableLots,deductAvailableStock, lockStockPositions } from "./stock-lock";
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
-
-/** Diferença aceita entre o desconto digitado no PDV e o aprovado. */
-const DISCOUNT_TOLERANCE_CENTS = 1;
 
 interface CreateOrderContext {
   input: CreateOrderInput;
@@ -32,30 +27,13 @@ interface CreateOrderContext {
 /** Toda venda movimenta o estoque de um local: o informado ou o do usuário logado. */
 async function resolveLocationId(tx: Prisma.TransactionClient, input: CreateOrderInput, session: JwtPayload) {
   const locationId = input.locationId ?? session.locationId;
-  if (!locationId) throw new ValidationError("Informe o local de estoque da venda.");
-  if (session.role === "SELLER" && session.locationId && locationId !== session.locationId) {
-    throw new ForbiddenError("Vendedor só pode vender pelo estoque da própria loja.");
-  }
+
   const location = await tx.location.findFirst({
-    where: { id: locationId, isActive: true, deletedAt: null },
+    where: { id: locationId ?? undefined, type:"STORE", isActive: true, deletedAt: null },
     select: { id: true },
   });
   if (!location) throw new ValidationError("Local de estoque não encontrado ou inativo.");
   return location.id;
-}
-
-/** Atribuir a venda a outra pessoa afeta comissão e relatórios: só gerente/admin. */
-async function resolveSellerId(tx: Prisma.TransactionClient, input: CreateOrderInput, session: JwtPayload) {
-  if (!input.sellerId || input.sellerId === session.sub) return session.sub;
-  if (!can(session.role, "orders", "manage")) {
-    throw new ForbiddenError("Só gerente ou administrador pode registrar venda em nome de outro vendedor.");
-  }
-  const seller = await tx.user.findFirst({
-    where: { id: input.sellerId, isActive: true, deletedAt: null },
-    select: { id: true },
-  });
-  if (!seller) throw new ValidationError("Vendedor informado não encontrado ou inativo.");
-  return seller.id;
 }
 
 /**
@@ -67,7 +45,10 @@ export async function createOrder(
   { input, session, ipAddress }: CreateOrderContext,
 ) {
   const locationId = await resolveLocationId(tx, input, session);
-  const sellerId = await resolveSellerId(tx, input, session);
+  const opening = await activeCashForSale(tx, locationId, input.cashOpeningId, input.cashRevision);
+  if (input.sellerId && input.sellerId !== session.sub) {
+    throw new ValidationError("A venda deve ser registrada pela conta autenticada.");
+  }
 
   // Validate / resolve customer (cria "Consumidor Final" se não informado)
   let customer;
@@ -130,6 +111,7 @@ export async function createOrder(
   const variantById = new Map(variants.map((v) => [v.id, v]));
   await lockStockPositions(tx, input.items.map((item) => ({ locationId, variantId: item.variantId })));
 
+  await assertUsableLots(tx,locationId,input.items);
   for (const item of [...input.items].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
     const variant = variantById.get(item.variantId);
 
@@ -202,49 +184,10 @@ export async function createOrder(
     if (usage.count === 0) throw new ValidationError("Cupom esgotado.");
   }
 
-  // Desconto manual (PDV): admin é livre; SELLER exige aprovação remota
-  // válida (APPROVED, do próprio caixa, não expirada, valor batendo) e de uso único.
+  // O desconto manual fica limitado ao subtotal restante após o cupom.
   const manualDiscountCents = toCents(
     capManualDiscount(input.discount ?? 0, subtotal, fromCents(couponDiscountCents)),
   );
-  let usedApprovalId: string | null = null;
-  if (REQUIRE_DISCOUNT_APPROVAL && session.role === "SELLER" && manualDiscountCents > 0) {
-    if (!input.discountApprovalId) {
-      throw new ForbiddenError("Desconto no PDV requer aprovação de um administrador.");
-    }
-    const approval = await tx.discountApproval.findUnique({
-      where: { id: input.discountApprovalId },
-    });
-    if (!approval || approval.requestedById !== session.sub) {
-      throw new ValidationError("Aprovação de desconto inválida.");
-    }
-    if (approval.status !== "APPROVED") {
-      throw new ValidationError("Aprovação de desconto não está aprovada ou já foi utilizada.");
-    }
-    if (isDiscountRequestExpired(approval.createdAt)) {
-      throw new ValidationError("Aprovação de desconto expirada (mais de 30 minutos).");
-    }
-    const expectedCents = toCents(calculateDiscount(
-      subtotal,
-      approval.discountType === "PERCENT" ? "PERCENT" : "AMOUNT",
-      Number(approval.discountValue),
-    ).discountAmount);
-    if (Math.abs(expectedCents - manualDiscountCents) > DISCOUNT_TOLERANCE_CENTS) {
-      throw new ValidationError(
-        `Desconto informado (R$ ${fromCents(manualDiscountCents).toFixed(2)}) difere do aprovado (R$ ${fromCents(expectedCents).toFixed(2)}).`,
-      );
-    }
-    // Uso único: guard atômico APPROVED -> APPLIED
-    const claimed = await tx.discountApproval.updateMany({
-      where: { id: approval.id, status: "APPROVED" },
-      data: { status: "APPLIED" },
-    });
-    if (claimed.count === 0) {
-      throw new ConflictError("Aprovação de desconto já foi utilizada.");
-    }
-    usedApprovalId = approval.id;
-  }
-
   const totalAfterDiscountsCents = subtotalCents - couponDiscountCents - manualDiscountCents;
 
   // Vale-troca (store credit): abatimento atômico com guard de saldo
@@ -288,9 +231,12 @@ export async function createOrder(
     }
   }
 
-  const total = fromCents(totalAfterDiscountsCents - storeCreditUsedCents);
+  const merchandiseCents=totalAfterDiscountsCents-storeCreditUsedCents;
+  const shippingCost=input.shippingCost??0;
+  if(shippingCost && input.channel==="STORE")throw new ValidationError("Frete exige entrega.");
+  const total=fromCents(merchandiseCents+toCents(shippingCost));
 
-  const netItems = allocateCents(toCents(total), orderItems.map((item) => toCents(item.unitPrice) * item.quantity));
+  const netItems = allocateCents(merchandiseCents, orderItems.map((item) => toCents(item.unitPrice) * item.quantity));
   orderItems.forEach((item, index) => {
     item.discount = fromCents(toCents(item.unitPrice) * item.quantity - netItems[index]);
     item.totalPrice = fromCents(netItems[index]);
@@ -311,18 +257,20 @@ export async function createOrder(
   const created = await tx.order.create({
     data: {
       code: generateCode("PED"),
+      cashOpeningId: opening.id,
       channel: input.channel,
+      payOnDelivery: input.channel !== "STORE" && input.payOnDelivery === true,
       customerId: resolvedCustomerId,
       locationId,
-      sellerId,
+      sellerId: session.sub,
       subtotal,
       discountTotal: fromCents(couponDiscountCents + manualDiscountCents + storeCreditUsedCents),
-      shippingCost: 0,
+      shippingCost,
       total,
       status: isPaid ? (isCounterSale ? "DELIVERED" : "PAID") : "PENDING_PAYMENT",
       paidAt: isPaid ? new Date() : undefined,
       deliveredAt: isPaid && isCounterSale ? new Date() : undefined,
-      shippingAddress: input.shippingAddress ?? undefined,
+      shippingAddress: input.shippingAddress ? {...input.shippingAddress,recipient:input.recipient} : undefined,
       deliveryMethod: input.deliveryMethod,
       couponId,
       usedStoreCreditId,
@@ -342,6 +290,7 @@ export async function createOrder(
           installments: p.installments ?? 1,
           status: isPaid ? "CONFIRMED" : "PENDING",
           expectedReceiptDate: new Date(),
+          actualReceiptDate:isPaid?new Date():null,
         })),
       },
     },
@@ -359,14 +308,6 @@ export async function createOrder(
       payments: true,
     },
   });
-
-  // Vincula a aprovação de desconto consumida ao pedido criado
-  if (usedApprovalId) {
-    await tx.discountApproval.update({
-      where: { id: usedApprovalId },
-      data: { orderId: created.id },
-    });
-  }
 
   // Movimentos de estoque da venda de balcão (baixa já aplicada acima)
   if (isCounterSale) {

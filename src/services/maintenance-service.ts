@@ -3,6 +3,7 @@ import { advancePendingImports } from "./import-job-service";
 import { prisma } from "@/lib/db";
 import { serverEnv } from "@/lib/env";
 import { purgeExpiredRateLimits } from "@/lib/rate-limit";
+import { lockOrder } from "./order-lock";
 import { updateOrderStatus } from "./order-status-service";
 
 const EXPIRE_BATCH = 200;
@@ -28,21 +29,27 @@ export async function expirePendingOrders(now = new Date()): Promise<number> {
   });
 
   let expired = 0;
+  let failures = 0;
   for (const { id } of stale) {
     try {
-      await prisma.$transaction((tx) =>
-        updateOrderStatus(tx, {
+      const cancelled = await prisma.$transaction(async (tx) => {
+        const current = await lockOrder(tx, id);
+        if (current.status !== "PENDING_PAYMENT" || current.channel === "STORE" || current.placedAt >= cutoff) return false;
+        await updateOrderStatus(tx, {
           id,
           input: { status: "CANCELLED", cancelReason: "Pagamento não confirmado no prazo" },
           session: null,
-        }),
-      );
-      expired++;
+        });
+        return true;
+      });
+      if (cancelled) expired++;
     } catch (error) {
       // Um pedido que exige conciliação manual não impede expirar os demais.
+      failures++;
       logFailure(`expire-order:${id}`, error);
     }
   }
+  if (failures) throw new Error(`Falha ao expirar ${failures} pedido(s). Consulte o log de manutenção.`);
   return expired;
 }
 

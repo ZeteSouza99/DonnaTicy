@@ -26,6 +26,16 @@ function count(haystack: Buffer, needle: Buffer): number {
 }
 
 describe('etiqueta de produto 80 mm', () => {
+  it('usa o EAN de oito dígitos e oculta o SKU interno na etiqueta simples',()=>{
+    const label={...top,simple:true,barcode:"00000017"};
+    const html=renderProductLabelsHtml([label]);
+    expect(html).toContain("00000017");
+    expect(html).not.toContain(top.sku);
+    expect(()=>renderProductLabelsHtml([{...label,barcode:null}])).toThrow(/EAN de fábrica/);
+    const raw=buildProductLabels([label]);
+    expect(raw.includes(Buffer.concat([Buffer.from([0x1d,0x6b,68,7]),Buffer.from("0000001")]))).toBe(true);
+    expect(raw.includes(Buffer.from(top.sku))).toBe(false);
+  });
   it('expande as cópias e valida a entrada antes de imprimir', () => {
     expect(expandLabels([legging, top]).map((l) => l.sku)).toEqual(['LEG-PRE-M', 'LEG-PRE-M', 'TOP-01']);
     expect(() => expandLabels([])).toThrow();

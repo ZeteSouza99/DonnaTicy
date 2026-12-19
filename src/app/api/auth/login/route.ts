@@ -55,7 +55,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const byEmail = await checkRateLimit(`login-email:${user?.email ?? email}`, LOGIN_WINDOW_MS, LOGIN_MAX_PER_EMAIL);
     if (!byEmail.allowed) return rateLimited(byEmail.retryAfterMs);
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || !user.primaryAdmin || user.role !== "SUPER_ADMIN") {
       await burnPasswordCheck(password);
       return denied("Credenciais inválidas.", "INVALID_CREDENTIALS");
     }
@@ -85,7 +85,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Guarda do passo TOTP: duas requisições com o mesmo código não entram ambas.
     const accepted = await prisma.user.updateMany({
       where: {
-        id: user.id,
+        id: user.id, primaryAdmin: true, role: "SUPER_ADMIN", deletedAt: null, isActive: true, tokenVersion: user.tokenVersion,
         ...(mfaStep !== null && { OR: [{ mfaLastStep: null }, { mfaLastStep: { lt: mfaStep } }] }),
       },
       data: {

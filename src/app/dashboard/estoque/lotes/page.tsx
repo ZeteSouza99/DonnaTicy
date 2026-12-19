@@ -1,0 +1,2 @@
+import Lots from "@/components/inventory/stock-lots";
+export default async function Page({searchParams}:{searchParams:Promise<{id?:string}>}){const {id}=await searchParams;return <Lots key={id??"all"} initialId={id??""}/>;}

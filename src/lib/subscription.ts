@@ -1,10 +1,7 @@
 /**
  * Mensalidade do sistema.
  *
- * Configuração de uma única cobrança recorrente (a licença do próprio sistema),
- * paga via Pix para o beneficiário abaixo. Não há modelo no banco porque o valor
- * e o beneficiário são fixos por deploy — tudo vem de variáveis de ambiente com
- * um padrão sensato, e o identificador muda por competência.
+ * Beneficiário e valor dependem de configuração explícita no build.
  *
  * Sem dependências de servidor: também é usado em client components.
  */
@@ -15,14 +12,14 @@ export const SYSTEM_SUBSCRIPTION = {
   /** Categoria usada como prefixo do txid no extrato bancário. */
   category: "SISTEMA",
   description: "Mensalidade do sistema",
-  amount: Number(process.env.NEXT_PUBLIC_SUBSCRIPTION_AMOUNT ?? 100),
+  amount: Number(process.env.NEXT_PUBLIC_SUBSCRIPTION_AMOUNT),
   /** Dia do mês em que a mensalidade vence. */
   dueDay: Number(process.env.NEXT_PUBLIC_SUBSCRIPTION_DUE_DAY ?? 20),
-  pixKey: process.env.NEXT_PUBLIC_SUBSCRIPTION_PIX_KEY ?? "zete-ts@hotmail.com",
+  pixKey: process.env.NEXT_PUBLIC_SUBSCRIPTION_PIX_KEY?.trim() ?? "",
   beneficiaryName:
-    process.env.NEXT_PUBLIC_SUBSCRIPTION_PIX_NAME ?? "ZETE TELES DE SOUZA",
+    process.env.NEXT_PUBLIC_SUBSCRIPTION_PIX_NAME?.trim() ?? "",
   beneficiaryCity:
-    process.env.NEXT_PUBLIC_SUBSCRIPTION_PIX_CITY ?? "SAO PAULO",
+    process.env.NEXT_PUBLIC_SUBSCRIPTION_PIX_CITY?.trim() ?? "",
   /** Dias antes do vencimento em que a notificação começa a aparecer. */
   notifyDaysBefore: Number(
     process.env.NEXT_PUBLIC_SUBSCRIPTION_NOTIFY_DAYS ?? 5,
@@ -30,6 +27,12 @@ export const SYSTEM_SUBSCRIPTION = {
   /** Dias após o vencimento em que a cobrança ainda aponta para o mês atual. */
   graceDays: 10,
 } as const;
+
+export function subscriptionConfigured(): boolean {
+  const { amount, pixKey, beneficiaryName, beneficiaryCity, dueDay } = SYSTEM_SUBSCRIPTION;
+  return Number.isFinite(amount) && amount > 0 && !!pixKey && !!beneficiaryName &&
+    !!beneficiaryCity && Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 31;
+}
 
 export interface SubscriptionCycle {
   /** Vencimento da competência em aberto. */

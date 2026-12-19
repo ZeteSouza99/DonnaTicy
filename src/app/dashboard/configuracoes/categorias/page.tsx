@@ -1,12 +1,22 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Trash2, Pencil, Save, X, Loader2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
 import { LoadingSpinner, EmptyState, ErrorMessage } from "@/components/ui/feedback";
 
+import { stockGroups, stockGroupLabels } from "@/lib/stock-filters";
+type Group = typeof stockGroups[number];
+
+function GroupSelect({value,onChange,disabled}:{value:Group;onChange:(v:Group)=>void;disabled?:boolean}){
+  return <select aria-label="Grupo de estoque" className="field-input" value={value} disabled={disabled} onChange={e=>onChange(e.target.value as Group)}>{stockGroups.map(g=><option key={g} value={g}>{stockGroupLabels[g]}</option>)}</select>;
+}
+
 interface Category {
+  stockGroup: Group;
+  simpleByDefault: boolean;
   id: string;
   code: string;
   name: string;
@@ -22,12 +32,14 @@ interface CategoriesResponse {
 }
 
 interface FormData {
+  stockGroup: Group;
+  simpleByDefault: boolean;
   name: string;
   code: string;
   slug: string;
 }
 
-const INITIAL_FORM: FormData = { name: "", code: "", slug: "" };
+const INITIAL_FORM: FormData = { stockGroup:"OTHER", simpleByDefault:false, name: "", code: "", slug: "" };
 
 const INPUT_CELL =
   "w-full rounded border border-brand-300 bg-brand-50 px-2 py-1 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
@@ -45,7 +57,6 @@ function slugify(value: string): string {
 export default function CategoriasPage(): React.ReactNode {
   const router = useRouter();
   const [categories, setCategories] = useState<CategoriesResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
@@ -56,24 +67,22 @@ export default function CategoriasPage(): React.ReactNode {
   const [editForm, setEditForm] = useState<FormData>(INITIAL_FORM);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const fetchCategories = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await clientFetch<CategoriesResponse>("/api/catalog/categories?limit=200");
+      const data = await clientFetch<CategoriesResponse>("/api/catalog/categories?limit=200", { signal });
+      setError(null);
       setCategories(data);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar categorias.");
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchCategories(); }, [fetchCategories]);
+  const { loading: isLoading, refresh: fetchCategories } = useRemoteLoad(loadRemote);
 
   function handleNameChange(value: string): void {
     const slug = slugify(value);
-    setForm({ name: value, slug, code: slug.toUpperCase() });
+    setForm(prev=>({...prev,name:value,slug,code:slug.toUpperCase()}));
   }
 
   async function handleCreate(e: React.FormEvent): Promise<void> {
@@ -94,7 +103,7 @@ export default function CategoriasPage(): React.ReactNode {
 
   function startEditing(category: Category): void {
     setEditingId(category.id);
-    setEditForm({ name: category.name, code: category.code, slug: category.slug });
+    setEditForm({ stockGroup:category.stockGroup, simpleByDefault:category.simpleByDefault, name: category.name, code: category.code, slug: category.slug });
     setError(null);
   }
 
@@ -179,6 +188,8 @@ export default function CategoriasPage(): React.ReactNode {
               className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
               Cancelar
             </button>
+            <label className="text-sm">Grupo de estoque<GroupSelect value={form.stockGroup} onChange={stockGroup=>setForm({...form,stockGroup})}/></label>
+            <label className="text-sm"><input type="checkbox" checked={form.simpleByDefault} onChange={e=>setForm({...form,simpleByDefault:e.target.checked})}/> Produto simples por padrão</label>
             <button type="submit" disabled={isSubmitting}
               className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
               {isSubmitting ? "Criando..." : "Criar"}
@@ -201,6 +212,8 @@ export default function CategoriasPage(): React.ReactNode {
                 <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Código</th>
                 <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Slug</th>
                 <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Produtos</th>
+                <th className="px-4 py-3 text-left text-xs">Grupo de estoque</th>
+                <th className="px-4 py-3 text-left text-xs">Cadastro padrão</th>
                 <th className="px-4 py-3 w-28"></th>
               </tr>
             </thead>
@@ -229,6 +242,8 @@ export default function CategoriasPage(): React.ReactNode {
                       ) : c.slug}
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-500">{c._count?.products ?? 0}</td>
+                    <td className="px-4 py-3 text-sm">{editing?<GroupSelect value={editForm.stockGroup} disabled={busy} onChange={stockGroup=>setEditForm({...editForm,stockGroup})}/>:stockGroupLabels[c.stockGroup]}</td>
+                    <td className="px-4 py-3 text-sm">{editing?<label><input type="checkbox" checked={editForm.simpleByDefault} onChange={e=>setEditForm({...editForm,simpleByDefault:e.target.checked})}/> Produto simples</label>:c.simpleByDefault?"Produto simples":"Com grade"}</td>
                     <td className="px-4 py-3 text-sm">
                       {editing ? (
                         <div className="flex items-center gap-1">

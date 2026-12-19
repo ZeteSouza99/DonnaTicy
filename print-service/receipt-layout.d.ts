@@ -15,6 +15,7 @@ export interface SaleReceiptData {
   customerName?: string;
   items: ReceiptItem[];
   subtotal: number;
+  shippingCost?: number;
   discountTotal: number;
   couponCode?: string;
   couponDiscount?: number;

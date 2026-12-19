@@ -8,6 +8,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
+  ListTodo,
   Package,
   ShoppingCart,
   Users,
@@ -69,6 +70,7 @@ const navGroups: NavGroup[] = [
   {
     title: "Gestão",
     items: [
+      { label: "Pendências", href: "/dashboard/pendencias", icon: ListTodo, resource: "dashboard" },
       { label: "Financeiro", href: "/dashboard/financeiro", icon: DollarSign, resource: "financial" },
       { label: "CRM", href: "/dashboard/crm", icon: Heart, resource: "crm" },
       { label: "Relatórios", href: "/dashboard/relatorios", icon: BarChart3, resource: "reports" },
@@ -224,7 +226,6 @@ export function Sidebar({ role, isMobileOpen = false, onCloseMobile }: SidebarPr
       {/* Footer / User actions */}
       <div className="mt-auto shrink-0 border-t border-gray-100 p-4">
         <div className="space-y-1">
-          {role !== "SELLER" && (
           <Link
             href="/dashboard/configuracoes"
             title={isCollapsed ? "Configurações" : undefined}
@@ -239,7 +240,6 @@ export function Sidebar({ role, isMobileOpen = false, onCloseMobile }: SidebarPr
               {!isCollapsed && <span className="text-[14px]">Configurações</span>}
             </div>
           </Link>
-          )}
           <button
             type="button"
             title={isCollapsed ? "Sair" : undefined}

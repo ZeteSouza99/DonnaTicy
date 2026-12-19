@@ -42,7 +42,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
                COALESCE(SUM(oi.cost_price * oi.quantity), 0)::float8 AS cost
         FROM order_items oi
         JOIN orders o ON o.id = oi.order_id
-        WHERE o.deleted_at IS NULL AND o.status::text NOT IN ('CANCELLED', 'PENDING_PAYMENT') AND o.placed_at BETWEEN ${from} AND ${to}
+        WHERE o.deleted_at IS NULL AND (NOT o.pay_on_delivery OR o.paid_at IS NOT NULL) AND o.status::text NOT IN ('CANCELLED', 'PENDING_PAYMENT') AND o.placed_at BETWEEN ${from} AND ${to}
           AND (${locationId ?? null}::text IS NULL OR o.location_id = ${locationId ?? null})
       `,
       prisma.order.groupBy({ by: ["channel"], where, _count: { _all: true }, _sum: { total: true } }),

@@ -69,7 +69,26 @@ const rowSchema = z.object({
   ipiRate: z.number().nonnegative().default(0),
 });
 
-export type ParsedRow = z.infer<typeof rowSchema>;
+export type ParsedRow = z.infer<typeof rowSchema> & { sourceLine?: number };
+
+/** Cabeçalho repetido por linha, frete único e descontos/IPI por item. */
+export function invoiceTotalsError(rows: ParsedRow[]): string | null {
+  if (!rows.length) return null;
+  const header = rows[0];
+  const cents = (n: number) => Math.round(n * 100);
+  let products = 0, adjustments = 0;
+  for (const row of rows) {
+    if (row.productsTotal !== header.productsTotal || row.invoiceTotal !== header.invoiceTotal || row.freight !== header.freight)
+      return `Nota ${header.invoiceNumber}: cabeçalhos divergentes.`;
+    if (cents(row.quantity * row.unitPrice) !== cents(row.totalPrice))
+      return `Nota ${header.invoiceNumber}: quantidade e preço não fecham com o total do item ${row.sku}.`;
+    products += cents(row.totalPrice);
+    adjustments += cents(row.ipiValue) - cents(row.discount);
+  }
+  if (products !== cents(header.productsTotal) || products + cents(header.freight) + adjustments !== cents(header.invoiceTotal))
+    return `Nota ${header.invoiceNumber}: os totais do documento não fecham com itens, frete, descontos e IPI.`;
+  return null;
+}
 
 export interface ParseResult {
   rows: ParsedRow[];
@@ -195,6 +214,7 @@ export function parseSpreadsheet(buffer: Buffer | ArrayBuffer): ParseResult {
   const rows: ParsedRow[] = [];
   const errors: ParseResult["errors"] = [];
 
+  const groups = new Map<string, { line: number; rows: ParsedRow[] }>();
   for (let i = 1; i < matrix.length; i++) {
     const raw = matrix[i] as unknown[];
     if (!raw || raw.every((v) => v === "" || v === null)) continue;
@@ -221,7 +241,7 @@ export function parseSpreadsheet(buffer: Buffer | ArrayBuffer): ParseResult {
       csosn: String(get("csosn") ?? "").trim(),
       cfop: String(get("cfop") ?? "").trim(),
       unit: String(get("unit") ?? "UN").trim() || "UN",
-      quantity: Math.round(toNumber(get("quantity"))),
+      quantity: toNumber(get("quantity")),
       unitPrice: toNumber(get("unitPrice")),
       totalPrice: toNumber(get("totalPrice")),
       realCost: toNumber(get("realCost")),
@@ -245,9 +265,17 @@ export function parseSpreadsheet(buffer: Buffer | ArrayBuffer): ParseResult {
       });
       continue;
     }
-    rows.push(parsed.data);
+    rows.push({...parsed.data,sourceLine:i+1});
+    const key = JSON.stringify([parsed.data.invoiceNumber, parsed.data.supplierName]);
+    const group = groups.get(key) ?? { line: i + 1, rows: [] };
+    group.rows.push(parsed.data);
+    groups.set(key, group);
   }
 
+  for (const group of groups.values()) {
+    const message = invoiceTotalsError(group.rows);
+    if (message) errors.push({ line: group.line, message });
+  }
   return { rows, errors, totalRows: matrix.length - 1 };
 }
 
@@ -261,8 +289,8 @@ export function generateTemplateBuffer(): Buffer {
     "Data Emissão": new Date().toLocaleDateString("pt-BR"),
     Fornecedor: "Fornecedor Exemplo LTDA",
     "Valor Frete": 0,
-    "Valor Total Produtos": 0,
-    "Valor Total NF": 0,
+    "Valor Total Produtos": 60,
+    "Valor Total NF": 60,
     "DESCRIÇÃO NF": "Conjunto Camila short liso - Terra tamanho P",
     "Descrição Interna": "CJ SHORT CAMILA",
     SKU: "CJ-SHORT-CAMILA-TERRA-P",

@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -48,7 +49,6 @@ const DOCUMENT_TYPES = [
 export default function NovoLancamentoPage(): React.ReactNode {
   const router = useRouter();
   const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
-  const [isLoadingOptions, setIsLoadingOptions] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,29 +63,20 @@ export default function NovoLancamentoPage(): React.ReactNode {
   const [documentType, setDocumentType] = useState("");
   const [documentNumber, setDocumentNumber] = useState("");
   const [costCenterId, setCostCenterId] = useState("");
-  const [role, setRole] = useState<string | null>(null);
 
-  const isSeller = role === "SELLER";
 
-  useEffect(() => {
-    fetch("/api/auth/me", { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((me: { role?: string } | null) => setRole(me?.role ?? null))
-      .catch(() => setRole(null));
-  }, []);
 
-  const fetchOptions = useCallback(async () => {
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await clientFetch<{ data: CostCenter[] }>("/api/financial/cost-centers?limit=100");
+      const data = await clientFetch<{ data: CostCenter[] }>("/api/financial/cost-centers?limit=100", { signal });
       setCostCenters(data.data);
     } catch {
+      if (signal.aborted) return;
       setError("Erro ao carregar centros de custo.");
-    } finally {
-      setIsLoadingOptions(false);
     }
   }, []);
 
-  useEffect(() => { fetchOptions(); }, [fetchOptions]);
+  const { loading: isLoadingOptions } = useRemoteLoad(loadRemote);
 
   async function handleSubmit(e: React.FormEvent): Promise<void> {
     e.preventDefault();
@@ -95,7 +86,7 @@ export default function NovoLancamentoPage(): React.ReactNode {
       await clientFetch("/api/financial/entries", {
         method: "POST",
         body: {
-          type: isSeller ? "EXPENSE" : type,
+          type,
           category,
           description,
           amount: Number(amount),
@@ -133,10 +124,10 @@ export default function NovoLancamentoPage(): React.ReactNode {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="type" className="mb-1 block text-sm font-medium text-gray-700">Tipo *</label>
-            <select id="type" required value={isSeller ? "EXPENSE" : type} disabled={isSeller}
+            <select id="type" required value={type}
               onChange={(e) => { setType(e.target.value); setCategory(""); }}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 disabled:bg-gray-100 disabled:text-gray-500">
-              {(isSeller ? ENTRY_TYPES.filter((t) => t.value === "EXPENSE") : ENTRY_TYPES).map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              {ENTRY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
           </div>
           <div>

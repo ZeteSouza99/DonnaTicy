@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Barcode as BarcodeIcon, Search, Trash2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -20,7 +21,7 @@ interface VariantRow {
   sku: string;
   barcode: string | null;
   additionalCost: number | string;
-  product: { id: string; code: string; name: string; basePrice: number | string };
+  product: { simple:boolean; id: string; code: string; name: string; basePrice: number | string };
   color: { name: string } | null;
   size: { name: string } | null;
   stockPositions?: { locationId: string; quantity: number; reservedQty: number }[];
@@ -46,29 +47,24 @@ export default function LabelsPage(): React.ReactNode {
   const debouncedSearch = useDebounce(search, 500);
   const [results, setResults] = useState<VariantRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Record<string, SelectedLabel>>({});
 
-  const fetchVariants = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       const params = new URLSearchParams({ limit: "50" });
       if (debouncedSearch) params.set("search", debouncedSearch);
-      const data = await clientFetch<VariantsResponse>(`/api/catalog/variants?${params}`);
+      const data = await clientFetch<VariantsResponse>(`/api/catalog/variants?${params}`, { signal });
+      setError(null);
       setResults(data.data);
       setTotal(data.total);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar variantes.");
-    } finally {
-      setIsLoading(false);
     }
   }, [debouncedSearch]);
 
-  useEffect(() => {
-    void fetchVariants();
-  }, [fetchVariants]);
+  const { loading: isLoading, refresh: fetchVariants } = useRemoteLoad(loadRemote);
 
   const toggle = (variant: VariantRow): void => {
     setSelected((prev) => {
@@ -112,6 +108,7 @@ export default function LabelsPage(): React.ReactNode {
     () =>
       selectedList.map(({ variant, copies }) => ({
         productName: variant.product.name,
+        simple:variant.product.simple,
         colorName: variant.color?.name,
         sizeName: variant.size?.name,
         price: variantSalePrice(variant.product.basePrice, variant.additionalCost),
@@ -297,6 +294,7 @@ export default function LabelsPage(): React.ReactNode {
               colorName={variant.color?.name}
               sizeName={variant.size?.name}
               price={variantSalePrice(variant.product.basePrice, variant.additionalCost)}
+              simple={variant.product.simple}
               barcode={variant.barcode}
               sku={variant.sku}
             />

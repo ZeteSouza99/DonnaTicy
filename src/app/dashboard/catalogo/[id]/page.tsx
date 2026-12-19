@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { ArrowLeft, Save, Trash2, Barcode as BarcodeIcon, Loader2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -10,6 +11,7 @@ import { ProductLabel } from "@/components/catalog/product-label";
 import { LabelCopiesList } from "@/components/catalog/label-copies-list";
 import { PrintLabelsButton } from "@/components/catalog/print-labels-button";
 import { clampLabelCopies, defaultLabelCopies, expandLabelCopies, totalStockQuantity } from "@/lib/label-copies";
+import { factoryEanError, isFactoryEan } from "@/lib/barcode";
 import { variantSalePrice } from "@/lib/money";
 
 interface SelectOption {
@@ -18,6 +20,7 @@ interface SelectOption {
 }
 
 interface Variant {
+  flavor: string | null;
   id: string;
   sku: string;
   barcode: string | null;
@@ -28,6 +31,8 @@ interface Variant {
 }
 
 interface Product {
+  simple: boolean;
+  saleUnit: string;
   id: string;
   code: string;
   name: string;
@@ -43,7 +48,7 @@ interface Product {
   seasonality: string | null;
   collection?: { name: string };
   line?: { name: string };
-  category?: { name: string };
+  category?: { name: string;stockGroup:string };
   variants?: Variant[];
 }
 
@@ -72,21 +77,19 @@ export default function ProdutoDetalhePage(): React.ReactNode {
   const [collections, setCollections] = useState<SelectOption[]>([]);
   const [lines, setLines] = useState<SelectOption[]>([]);
   const [categories, setCategories] = useState<SelectOption[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGeneratingBarcodes, setIsGeneratingBarcodes] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       const [prod, cols, lns, cats] = await Promise.all([
-        clientFetch<Product>(`/api/catalog/products/${id}`),
-        clientFetch<{ data: SelectOption[] }>("/api/catalog/collections?limit=100"),
-        clientFetch<{ data: SelectOption[] }>("/api/catalog/lines?limit=100"),
-        clientFetch<{ data: SelectOption[] }>("/api/catalog/categories?limit=100"),
+        clientFetch<Product>(`/api/catalog/products/${id}`, { signal }),
+        clientFetch<{ data: SelectOption[] }>("/api/catalog/collections?limit=100", { signal }),
+        clientFetch<{ data: SelectOption[] }>("/api/catalog/lines?limit=100", { signal }),
+        clientFetch<{ data: SelectOption[] }>("/api/catalog/categories?limit=100", { signal }),
       ]);
+      setError(null);
       setProduct(prod);
       setCollections(cols.data);
       setLines(lns.data);
@@ -106,13 +109,12 @@ export default function ProdutoDetalhePage(): React.ReactNode {
         seasonality: prod.seasonality ?? "",
       });
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar produto.");
-    } finally {
-      setIsLoading(false);
     }
   }, [id]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const { loading: isLoading, refresh: fetchData } = useRemoteLoad(loadRemote);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>): void {
     setForm((prev) => prev ? { ...prev, [e.target.name]: e.target.value } : prev);
@@ -159,6 +161,17 @@ export default function ProdutoDetalhePage(): React.ReactNode {
     }
   }
 
+  async function saveFactoryEan(variantId:string, barcode:string) {
+    if(!isFactoryEan(barcode)){setError(factoryEanError);return;}
+    setIsGeneratingBarcodes(true);
+    setError(null);
+    try {
+      await clientFetch(`/api/catalog/variants/${variantId}`,{method:"PUT",body:{barcode}});
+      await fetchData();
+    } catch(err){setError(err instanceof Error?err.message:"Falha ao salvar EAN.");}
+    finally{setIsGeneratingBarcodes(false);}
+  }
+
   async function handleGenerateBarcodes(): Promise<void> {
     setIsGeneratingBarcodes(true);
     setError(null);
@@ -191,6 +204,7 @@ export default function ProdutoDetalhePage(): React.ReactNode {
         </button>
       </div>
 
+      {product?.simple && <p className="text-sm text-gray-600">Produto simples · Unidade de venda: {product.saleUnit}</p>}
       {error && <ErrorMessage message={error} />}
 
       <form onSubmit={handleSave} className="space-y-4 rounded-lg border bg-white p-6">
@@ -302,10 +316,16 @@ export default function ProdutoDetalhePage(): React.ReactNode {
         </div>
       </form>
 
+      {product?.category?.stockGroup==="SUPPLEMENT" && <section className="panel space-y-3">
+        <h2 className="font-semibold">Sabor por SKU</h2>{product.variants?.map(v=><FlavorField key={v.id} variant={v}
+          onSaved={flavor=>setProduct(current=>current?{...current,variants:current.variants?.map(item=>item.id===v.id?{...item,flavor}:item)}:current)}/>)}
+      </section>}
       <VariantBarcodes
         variants={product?.variants ?? []}
         productName={product?.name ?? ""}
         basePrice={product?.basePrice ?? 0}
+        simple={product?.simple??false}
+        onSaveEan={saveFactoryEan}
         isGenerating={isGeneratingBarcodes}
         onGenerate={handleGenerateBarcodes}
       />
@@ -317,7 +337,23 @@ export default function ProdutoDetalhePage(): React.ReactNode {
 // Códigos de barras das variantes
 // ---------------------------------------------------------------------------
 
+function FlavorField({variant,onSaved}:{variant:Variant;onSaved:(value:string|null)=>void}){
+  const [input,setInput]=useState(variant.flavor??"");
+  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  async function save(){
+    setBusy(true);setError("");
+    try{const saved=await clientFetch<{flavor:string|null}>(`/api/catalog/variants/${variant.id}`,{method:"PUT",body:{flavor:input}});
+      setInput(saved.flavor??"");onSaved(saved.flavor);
+    }catch(e){setError(e instanceof Error?e.message:"Falha ao salvar sabor.");}finally{setBusy(false);}
+  }
+  return <div><label className="field-label">Sabor · {variant.sku}<input className="field-input" maxLength={80} value={input} onChange={e=>setInput(e.target.value)}/></label>
+    <button type="button" className="btn-secondary" disabled={busy || input===(variant.flavor??"")} onClick={save}>Salvar sabor</button>
+    {error&&<p role="alert">{error}</p>}</div>;
+}
+
 interface VariantBarcodesProps {
+  simple:boolean;
+  onSaveEan:(variantId:string,barcode:string)=>Promise<void>;
   variants: Variant[];
   productName: string;
   basePrice: number | string;
@@ -325,7 +361,8 @@ interface VariantBarcodesProps {
   onGenerate: () => void;
 }
 
-function VariantBarcodes({ variants, productName, basePrice, isGenerating, onGenerate }: VariantBarcodesProps): React.ReactNode {
+function VariantBarcodes({ variants, productName, basePrice, isGenerating, onGenerate, simple, onSaveEan }: VariantBarcodesProps): React.ReactNode {
+  const [eanInput,setEanInput]=useState<string|null>(null);
   const [copiesOverride, setCopiesOverride] = useState<Record<string, number>>({});
   const items = useMemo(() => {
     const initial = defaultLabelCopies(variants.map((v) => totalStockQuantity(v.stockPositions)));
@@ -337,7 +374,7 @@ function VariantBarcodes({ variants, productName, basePrice, isGenerating, onGen
       items
         .filter(({ copies }) => copies > 0)
         .map(({ variant: v, copies }) => ({
-          productName,
+          productName, simple,
           colorName: v.color?.name,
           sizeName: v.size?.name,
           price: variantSalePrice(basePrice, v.additionalCost),
@@ -345,7 +382,7 @@ function VariantBarcodes({ variants, productName, basePrice, isGenerating, onGen
           sku: v.sku,
           copies,
         })),
-    [items, productName, basePrice],
+    [items, productName, basePrice, simple],
   );
 
   if (variants.length === 0) return null;
@@ -363,7 +400,8 @@ function VariantBarcodes({ variants, productName, basePrice, isGenerating, onGen
           )}
         </div>
         <div className="flex gap-2">
-          {missing > 0 && (
+          {simple && <div><label className="block text-sm">EAN de fábrica da unidade de venda<input className="block rounded border p-2" inputMode="numeric" maxLength={13} value={eanInput??variants[0].barcode??""} onChange={e=>setEanInput(e.target.value.trim())}/></label><button type="button" className="btn-secondary mt-2" disabled={isGenerating || eanInput===null || eanInput===variants[0].barcode} onClick={()=>void onSaveEan(variants[0].id,eanInput??"")}>Salvar EAN de fábrica</button></div>}
+          {!simple && missing > 0 && (
             <button
               type="button"
               onClick={onGenerate}
@@ -376,7 +414,7 @@ function VariantBarcodes({ variants, productName, basePrice, isGenerating, onGen
           )}
           <PrintLabelsButton
             labels={printableLabels}
-            disabled={sheet.length === 0}
+            disabled={sheet.length === 0 || (simple && (!isFactoryEan(variants[0].barcode??"") || (eanInput!==null && eanInput!==variants[0].barcode)))}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Imprimir etiquetas ({sheet.length})
@@ -403,6 +441,7 @@ function VariantBarcodes({ variants, productName, basePrice, isGenerating, onGen
             colorName={v.color?.name}
             sizeName={v.size?.name}
             price={variantSalePrice(basePrice, v.additionalCost)}
+            simple={simple}
             barcode={v.barcode}
             sku={v.sku}
           />

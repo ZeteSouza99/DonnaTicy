@@ -1,4 +1,3 @@
-import type { DiscountType } from "./discount-approval";
 import { fromCents, toCents } from "./money";
 
 /** Tolerância em reais entre a soma dos pagamentos e o total do pedido. */
@@ -9,7 +8,7 @@ export const PAYMENT_TOLERANCE = 0.01;
  */
 export function calculateCouponDiscount(
   subtotal: number,
-  discountType: DiscountType,
+  discountType: "PERCENT" | "AMOUNT",
   discountValue: number,
 ): number {
   const subtotalCents = toCents(subtotal);

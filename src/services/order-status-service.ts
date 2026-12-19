@@ -1,3 +1,4 @@
+import { restoreReturnedVariants } from "@/services/catalog-archive-service";
 import type { Order, OrderStatus, Prisma } from "@prisma/client";
 import type { z } from "zod";
 import type { JwtPayload } from "@/lib/auth";
@@ -6,17 +7,17 @@ import { ConflictError, ValidationError } from "@/lib/errors";
 import { paymentsCoverTotal } from "@/lib/order-totals";
 import type { updateOrderStatusSchema } from "@/schemas/sales";
 import { lockOrder } from "./order-lock";
-import { lockStockPositions } from "./stock-lock";
+import { assertUsableLots,lockStockPositions } from "./stock-lock";
 
 const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   PENDING_PAYMENT: ["PAID", "CANCELLED"],
   PAID: ["PICKING", "CANCELLED"],
   PICKING: ["PACKED", "CANCELLED"],
-  PACKED: ["SHIPPED"],
-  SHIPPED: ["IN_TRANSIT"],
-  IN_TRANSIT: ["OUT_FOR_DELIVERY"],
-  OUT_FOR_DELIVERY: ["DELIVERED"],
-  DELIVERED: [],
+  PACKED: ["SHIPPED", "CANCELLED"],
+  SHIPPED: ["IN_TRANSIT", "CANCELLED"],
+  IN_TRANSIT: ["OUT_FOR_DELIVERY", "CANCELLED"],
+  OUT_FOR_DELIVERY: ["DELIVERED", "CANCELLED"],
+  DELIVERED: ["CANCELLED"],
   CANCELLED: [],
 };
 
@@ -140,9 +141,11 @@ export async function updateOrderStatus(
   { id, input, session, ipAddress }: UpdateOrderStatusContext,
 ) {
   const order = await lockOrder(tx, id);
+
   // Retry de cancelamento é idempotente: preserva data, auditoria e todos os efeitos.
   if (order.status === "CANCELLED" && input.status === "CANCELLED") return order;
-  if (!VALID_TRANSITIONS[order.status].includes(input.status)) {
+  const dispatchUnpaid = order.payOnDelivery && order.status === "PENDING_PAYMENT" && input.status === "PICKING";
+  if (!dispatchUnpaid && !VALID_TRANSITIONS[order.status].includes(input.status)) {
     throw new ValidationError(`Transição de status inválida: ${order.status} → ${input.status}.`);
   }
 
@@ -161,7 +164,8 @@ export async function updateOrderStatus(
 
     if (order.locationId) {
       await lockStockPositions(tx, items.map((item) => ({ locationId: order.locationId!, variantId: item.variantId })));
-      const physicalDebited = order.channel === "STORE" || order.status === "PICKING";
+      const physicalDebited = order.channel === "STORE" || !["PENDING_PAYMENT", "PAID"].includes(order.status);
+      if (physicalDebited) await restoreReturnedVariants(tx, items.map(item => item.variantId), session);
       for (const item of items) {
         const result = await tx.stockPosition.updateMany({
           where: {
@@ -203,12 +207,14 @@ export async function updateOrderStatus(
     await restoreStoreCredit(tx, order, now);
   }
 
-  if (input.status === "PAID" && order.status === "PENDING_PAYMENT") {
+  const receivedAtDelivery = input.status === "DELIVERED" && order.payOnDelivery && !order.paidAt;
+  if (receivedAtDelivery || (input.status === "PAID" && order.status === "PENDING_PAYMENT")) {
     await confirmPayment(tx, order, now);
   }
 
   if (input.status === "PICKING" && order.locationId && order.channel !== "STORE") {
     await lockStockPositions(tx, items.map((item) => ({ locationId: order.locationId!, variantId: item.variantId })));
+    await assertUsableLots(tx,order.locationId,items,true);
     for (const item of items) {
       const result = await tx.stockPosition.updateMany({
         where: {
@@ -237,7 +243,7 @@ export async function updateOrderStatus(
     where: { id },
     data: {
       status: input.status,
-      ...(input.status === "PAID" && { paidAt: now }),
+      ...((input.status === "PAID" || receivedAtDelivery) && { paidAt: now }),
       ...(input.status === "SHIPPED" && { shippedAt: now }),
       ...(input.status === "DELIVERED" && { deliveredAt: now }),
       ...(input.status === "CANCELLED" && { cancelledAt: now, cancelReason: input.cancelReason }),

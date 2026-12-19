@@ -1,10 +1,14 @@
 "use client";
+import { SaleAction } from "@/components/pos/sale-action";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
 import { LoadingSpinner, ErrorMessage } from "@/components/ui/feedback";
+import { printSaleReceipt } from "@/lib/print";
+import { fromCents, toCents } from "@/lib/money";
 
 interface OrderItem {
   id: string;
@@ -20,9 +24,14 @@ interface OrderItem {
 }
 
 interface Order {
+  shippingAddress?:{recipient?:string;street?:string;number?:string;complement?:string;district?:string;city?:string;state?:string;zipCode?:string};
   id: string;
   code: string;
   status: string;
+  payOnDelivery: boolean;
+  cancelReason?: string;
+  paidAt?: string;
+  payments: {id:string;method:string;installments:number;grossAmount:number;status:string}[];
   channel: string;
   subtotal: number;
   total: number;
@@ -31,6 +40,10 @@ interface Order {
   notes: string | null;
   placedAt: string;
   customer?: { fullName: string; phone: string; email: string | null };
+  seller?: { name: string } | null;
+  coupon?: { code: string } | null;
+  usedStoreCredit?: { code: string } | null;
+  usedStoreCreditAmount?: number | null;
   location?: { name: string };
   items?: OrderItem[];
   cancellationRefund?: { id: string; amount: number; status: string } | null;
@@ -81,27 +94,50 @@ export default function PedidoDetalhePage(): React.ReactNode {
   const id = params.id as string;
 
   const [order, setOrder] = useState<Order | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [receiving,setReceiving]=useState(false);
+  const [received,setReceived]=useState<Record<string,{method:string;amount:string;installments:number}>>({});
+  const [cancelling,setCancelling]=useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchOrder = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await clientFetch<Order>(`/api/orders/${id}`);
+      const data = await clientFetch<Order>(`/api/orders/${id}`, { signal });
+      setError(null);
       setOrder(data);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar pedido.");
-    } finally {
-      setIsLoading(false);
     }
   }, [id]);
 
-  useEffect(() => { fetchOrder(); }, [fetchOrder]);
+  const { loading: isLoading, refresh: fetchOrder } = useRemoteLoad(loadRemote);
+  async function reprint() {
+    setIsUpdating(true);
+    setError(null);
+    try {
+      const current = await clientFetch<Order>(`/api/orders/${id}`, { cache: "no-store" });
+      setOrder(current);
+      if (current.status === "CANCELLED") throw new Error("A venda foi cancelada.");
+      const labels: Record<string, string> = { CASH:"Dinheiro", PIX:"Pix", DEBIT:"Débito", CREDIT:"Crédito" };
+      await printSaleReceipt({
+        reprint:true, code:current.code, createdAt:current.placedAt, customerName:current.customer?.fullName,
+        sellerName:current.seller?.name, subtotal:Number(current.subtotal), shippingCost:Number(current.shippingCost),
+        discountTotal:Number(current.discountTotal), total:Number(current.total), couponCode:current.coupon?.code,
+        usedStoreCreditAmount:Number(current.usedStoreCreditAmount ?? 0), storeCreditCode:current.usedStoreCredit?.code,
+        items:(current.items ?? []).map(i => ({name:i.variant.product.name, color:i.variant.color.name, size:i.variant.size.name,
+          quantity:i.quantity, unitPrice:Number(i.unitPrice), totalPrice:fromCents(toCents(Number(i.unitPrice))*i.quantity)})),
+        payments:current.payments.filter(p => p.status === "CONFIRMED" || p.status === "PENDING").map(p => ({
+          label:(p.status === "PENDING" ? "Previsto · " : "") + (labels[p.method] ?? p.method), amount:Number(p.grossAmount), installments:p.installments,
+        })),
+      });
+    } catch (err) { setError(err instanceof Error ? err.message : "Falha ao reimprimir o comprovante."); }
+    finally { setIsUpdating(false); }
+  }
 
   async function handleStatusChange(newStatus: string): Promise<void> {
-    if (newStatus === "CANCELLED" && !window.confirm("Cancelar este pedido? Valores recebidos serão enviados ao financeiro como reembolso pendente, sem estorno bancário automático.")) return;
+    if(newStatus==="DELIVERED" && order?.payOnDelivery && !order.paidAt){setReceived(Object.fromEntries(order.payments.map(p=>[p.id,{method:p.method,amount:String(p.grossAmount),installments:p.installments}])));setReceiving(true);return;}
+    if (newStatus === "CANCELLED") {setCancelling(true);return;}
     setIsUpdating(true);
     setError(null);
     try {
@@ -124,7 +160,7 @@ export default function PedidoDetalhePage(): React.ReactNode {
   if (error && !order) return <ErrorMessage message={error} onRetry={fetchOrder} />;
   if (!order) return null;
 
-  const possibleStatuses = NEXT_STATUS[order.status] ?? [];
+  const possibleStatuses = [...(NEXT_STATUS[order.status] ?? []), ...(order.payOnDelivery && order.status==="PENDING_PAYMENT"?["PICKING"]:[])];
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -136,14 +172,23 @@ export default function PedidoDetalhePage(): React.ReactNode {
           <h1 className="text-2xl font-bold text-gray-900">Pedido {order.code}</h1>
           <p className="text-sm text-gray-500">{new Date(order.placedAt).toLocaleString("pt-BR")}</p>
         </div>
+        {order.status !== "CANCELLED" && <button type="button" className="btn-secondary ml-auto" disabled={isUpdating} onClick={reprint}>Reimprimir comprovante</button>}
       </div>
 
       {error && <ErrorMessage message={error} />}
 
+      <section className="panel p-4"><h2 className="font-semibold">Pagamento{order.payOnDelivery && !order.paidAt ? " previsto na entrega" : ""}</h2>
+        {order.payments.map(p=><p key={p.id}>{({CREDIT:"Crédito",DEBIT:"Débito",CASH:"Dinheiro",PIX:"Pix"} as Record<string,string>)[p.method] ?? p.method} · {formatCurrency(p.grossAmount)}{p.installments>1 && ` · ${p.installments}x`}</p>)}
+      </section>
+      {order.payOnDelivery&&<section className="panel space-y-2"><h2>Ficha de entrega</h2><p>{order.shippingAddress?.recipient??order.customer?.fullName} · {order.customer?.phone}</p><p>{order.shippingAddress?[order.shippingAddress.street,order.shippingAddress.number,order.shippingAddress.complement,order.shippingAddress.district,order.shippingAddress.city,order.shippingAddress.state,order.shippingAddress.zipCode].filter(Boolean).join(", "):"Endereço não informado"}</p><p>Frete: {formatCurrency(order.shippingCost)}</p></section>}
+      {receiving&&<section className="panel space-y-2"><h2>Conferir recebimento na entrega</h2>{order.payments.filter(p=>p.status==="PENDING").map(p=>{const r=received[p.id];return <div key={p.id} className="flex flex-wrap gap-2"><label>Valor recebido<input type="number" className="field-input" min="0" step=".01" value={r.amount} onChange={e=>setReceived({...received,[p.id]:{...r,amount:e.target.value}})}/></label><label>Forma recebida<select className="field-input" value={r.method} onChange={e=>setReceived({...received,[p.id]:{...r,method:e.target.value}})}>{Object.entries({PIX:"Pix",CASH:"Dinheiro",DEBIT:"Débito",CREDIT:"Crédito"}).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>{r.method==="CREDIT"&&<label>Parcelas<input type="number" min="1" max="24" value={r.installments} onChange={e=>setReceived({...received,[p.id]:{...r,installments:Number(e.target.value)}})}/></label>}</div>})}
+      <button className="btn-primary" disabled={isUpdating} onClick={async()=>{setIsUpdating(true);try{await clientFetch("/api/orders/"+id,{method:"PATCH",body:{action:"receiveDelivery",payments:order.payments.filter(p=>p.status==="PENDING").map(p=>({id:p.id,previousMethod:p.method,...received[p.id],amount:Number(received[p.id].amount)}))}});setReceiving(false);await fetchOrder();}catch(e){setError(e instanceof Error?e.message:"Falha ao receber.");}finally{setIsUpdating(false);}}}>Confirmar valor recebido e entrega</button></section>}
+      {cancelling && <SaleAction order={order} action="cancel" onClose={()=>setCancelling(false)} onSaved={()=>{setCancelling(false);void fetchOrder()}}/>}
+      {order.cancelReason && <p>Motivo do cancelamento: {order.cancelReason}</p>}
       {order.status === "CANCELLED" && order.cancellationRefund?.status === "PENDING" && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           Pedido cancelado. Reembolso de {formatCurrency(order.cancellationRefund.amount)} pendente no Financeiro.
-          A baixa deve ser registrada após a devolução do dinheiro; não há estorno bancário automático.
+          <a className="underline" href={"/dashboard/financeiro?entryId="+order.cancellationRefund.id}>Abrir lançamento do reembolso</a>. A baixa deve ser registrada após a devolução do dinheiro; não há estorno bancário automático.
         </div>
       )}
 

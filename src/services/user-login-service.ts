@@ -17,7 +17,7 @@ export async function setUserLogin(raw: unknown): Promise<{ username: string }> 
   const passwordHash = await bcrypt.hash(input.password, 12);
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUniqueOrThrow({
-      where: { id: input.userId, deletedAt: null, isActive: true },
+      where: { id: input.userId, deletedAt: null, isActive: true, primaryAdmin: true },
     });
     await tx.user.update({
       where: { id: user.id },

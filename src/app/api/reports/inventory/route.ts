@@ -18,6 +18,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             size: { select: { name: true, sortOrder: true } },
             product: {
               select: {
+                deletedAt: true,
                 code: true,
                 name: true,
                 costPrice: true,
@@ -40,6 +41,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       sku: p.variant.sku,
       productCode: p.variant.product.code,
       productName: p.variant.product.name,
+      archived: Boolean(p.variant.deletedAt || p.variant.product.deletedAt),
       collection: p.variant.product.collection.name,
       category: p.variant.product.category.name,
       color: p.variant.color.name,
@@ -57,7 +59,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       stockValueCost: p.quantity * Number(p.variant.product.costPrice),
       stockValueRetail: p.quantity * Number(p.variant.product.basePrice),
       lastCountAt: p.lastCountAt,
-      belowMin: p.minStock > 0 && p.quantity < p.minStock,
+      belowMin: p.minStock > 0 && availableAt(p) <= p.minStock,
       belowSafety: p.safetyStock > 0 && p.quantity < p.safetyStock,
     }));
 

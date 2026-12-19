@@ -1,5 +1,5 @@
 // Modelo B compartilhado pelo navegador e pelo serviço ESC/POS. Sem APIs de Node.
-const DEFAULT_EXCHANGE_POLICY = 'Trocas em até 30 dias, com este comprovante e a peça com etiqueta, sem sinais de uso. Peças em promoção não têm troca.'
+const DEFAULT_EXCHANGE_POLICY = 'Trocas em até 7 dias, com este comprovante e a peça com etiqueta, sem sinais de uso. Peças em promoção não têm troca.'
 const cents = (value) => Math.round(Number(value || 0) * 100)
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\u00a0/g, ' ')
 const clean = (value) => String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim()
@@ -69,10 +69,10 @@ function renderReceiptHtml(sale, store = {}) {
     ${divider}${center('COMPROVANTE DE VENDA', true)}${center('NÃO É DOCUMENTO FISCAL')}
     ${sale.reprint ? center('2ª VIA', true) : ''}
     ${row(`Pedido ${sale.code}`, receiptDate(sale.createdAt, store.timeZone))}
-    ${sale.sellerName ? row('Vendedor(a):', sale.sellerName) : ''}${sale.customerName ? row('Cliente:', sale.customerName) : ''}
+    ${sale.sellerName ? row('Atendimento:', sale.sellerName) : ''}${sale.customerName ? row('Cliente:', sale.customerName) : ''}
     ${divider}${row('ITEM / QTD x UNIT', 'TOTAL', true)}
     ${(sale.items || []).map((item) => `<div style="break-inside:avoid;margin-top:1mm">${escape(itemName(item))}${row(`  ${item.quantity} x ${money(item.unitPrice)}`, money(item.totalPrice))}</div>`).join('')}
-    ${divider}${row(details.subtotalLabel, money(sale.subtotal))}
+    ${divider}${row(details.subtotalLabel, money(sale.subtotal))}${sale.shippingCost?row("Frete",money(sale.shippingCost)):""}
     ${details.deductions.map((d) => row(d.label, `-${money(d.amount)}`)).join('')}
     <div style="font-size:16px">${row('TOTAL', money(sale.total), true)}</div>
     ${divider}<b>PAGAMENTO</b>

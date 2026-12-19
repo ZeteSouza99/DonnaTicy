@@ -96,3 +96,15 @@ export function endOfDayInZone(value: string, timeZone: string): Date {
   current.setUTCDate(current.getUTCDate()+1);
   return new Date(startOfDayInZone(current.toISOString().slice(0,10),timeZone).getTime()-1);
 }
+
+/** Datas civis continuam literais. Instantes usam o calendário da loja. */
+export function storeDay(value: string | Date | null | undefined, zone: string): string {
+  if (!value) return "";
+  if (typeof value === "string" && DATE_ONLY_PATTERN.test(value)) return value;
+  return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+}
+
+export function displayStoreDay(value: string | Date | null | undefined, zone: string): string {
+  const day = storeDay(value, zone);
+  return day ? day.split("-").reverse().join("/") : "—";
+}

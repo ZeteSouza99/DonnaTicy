@@ -12,10 +12,11 @@ interface DataTableProps<T> {
   columns: Column<T>[];
   data: T[];
   keyExtractor: (item: T) => string;
+  onRowContextMenu?: (item: T, point:{x:number;y:number}) => void;
   onRowClick?: (item: T) => void;
 }
 
-export function DataTable<T>({ columns, data, keyExtractor, onRowClick }: DataTableProps<T>): ReactNode {
+export function DataTable<T>({ columns, data, keyExtractor, onRowClick, onRowContextMenu }: DataTableProps<T>): ReactNode {
   return (
     <div className="overflow-x-auto rounded-xl border border-gray-200 max-sm:border-0">
       <table className="responsive-table min-w-full divide-y divide-gray-200">
@@ -37,7 +38,8 @@ export function DataTable<T>({ columns, data, keyExtractor, onRowClick }: DataTa
               key={keyExtractor(item)}
               className={onRowClick ? "cursor-pointer hover:bg-gray-50 transition-colors" : ""}
               tabIndex={onRowClick ? 0 : undefined}
-              onKeyDown={(e) => { if (onRowClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onRowClick(item); } }}
+              onContextMenu={onRowContextMenu ? e => { e.preventDefault(); onRowContextMenu(item,{x:e.clientX,y:e.clientY}); } : undefined}
+              onKeyDown={(e) => { if (e.target === e.currentTarget && onRowClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onRowClick(item); } }}
               onClick={() => onRowClick?.(item)}
             >
               {columns.map((col) => (

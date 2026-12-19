@@ -1,8 +1,9 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { hashPassword } from "@/lib/auth";
+import { provisionAdmin } from "../../scripts/provision-admin";
+import { hashPassword, signToken } from "@/lib/auth";
 import { base32Decode, totpAt, totpStep } from "@/lib/mfa";
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
@@ -14,7 +15,7 @@ import { purgeRevokedTokens } from "@/services/maintenance-service";
 import { setUserLogin } from "@/services/user-login-service";
 import { request, resetDatabase } from "./fixtures";
 
-const PASSWORD = "Senha-Forte-123";
+const PASSWORD = 'Test123!' + 'Example';
 const EMAIL = "ana@example.test";
 let ipCounter = 0;
 
@@ -25,7 +26,7 @@ afterAll(() => prisma.$disconnect());
 
 async function createUser(data: Partial<Pick<User, "mustChangePassword">> = {}): Promise<User> {
   return prisma.user.create({
-    data: { email: EMAIL, name: "Ana", role: "SUPER_ADMIN", passwordHash: await hashPassword(PASSWORD), ...data },
+    data: { email: EMAIL, name: "Ana", role: "SUPER_ADMIN", primaryAdmin: true, passwordHash: await hashPassword(PASSWORD), ...data },
   });
 }
 
@@ -54,6 +55,54 @@ function currentCode(secret: string): string {
 }
 
 describe("login", () => {
+  it.each(["SUPER_ADMIN", "STORE_MANAGER", "SELLER"] as const)("recusa login e sessões de outra conta %s", async role => {
+    const owner = await createUser();
+    const old = await prisma.user.create({ data: { email: "legado@example.test", username: "legado",
+      name: "Conta histórica", role, passwordHash: owner.passwordHash } });
+    for (const identifier of [old.email, old.username]) {
+      const response = await attempt({ email: identifier, password: PASSWORD });
+      expect(response.status).toBe(401);
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+    const token = await signToken({ sub: old.id, role, email: old.email, locationId: null });
+    expect((await me(request("GET", "/api/auth/me", token))).status).toBe(401);
+    expect((await attempt({ email: EMAIL, password: PASSWORD })).status).toBe(200);
+  });
+
+  it("duas tentativas simultâneas de provisionamento deixam uma única identidade apta a entrar", async () => {
+    vi.stubEnv("SEED_ADMIN_PASSWORD", PASSWORD);
+    try {
+      vi.stubEnv("SEED_ADMIN_EMAIL", "primeira@example.test");
+      const first = provisionAdmin(prisma);
+      vi.stubEnv("SEED_ADMIN_EMAIL", "segunda@example.test");
+      const results = await Promise.allSettled([first, provisionAdmin(prisma)]);
+      expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+      expect(await prisma.user.count()).toBe(1);
+      const owner = await prisma.user.findUniqueOrThrow({ where: { primaryAdmin: true } });
+      vi.stubEnv("SEED_ADMIN_EMAIL", owner.email);
+      await provisionAdmin(prisma);
+      expect((await attempt({ email: owner.email, password: PASSWORD })).status).toBe(200);
+      await expect(prisma.user.create({ data: { email: "terceira@example.test", name: "Outra",
+        role: "SUPER_ADMIN", primaryAdmin: true, passwordHash: owner.passwordHash } })).rejects.toMatchObject({ code: "P2002" });
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("seleciona uma conta administrativa existente sem substituir sua senha ou liberar a outra", async () => {
+    const hash = await hashPassword(PASSWORD);
+    for (const email of [EMAIL, "segunda@example.test"]) {
+      await prisma.user.create({ data: { email, passwordHash: hash, role: "SUPER_ADMIN", name: "Histórico" } });
+    }
+    vi.stubEnv("SEED_ADMIN_EMAIL", "inexistente@example.test");
+    try {
+      await expect(provisionAdmin(prisma)).rejects.toThrow("existentes");
+      vi.stubEnv("SEED_ADMIN_EMAIL", EMAIL);
+      await provisionAdmin(prisma);
+      expect((await attempt({ email: EMAIL, password: PASSWORD })).status).toBe(200);
+      expect((await attempt({ email: "segunda@example.test", password: PASSWORD })).status).toBe(401);
+      expect(await prisma.user.count()).toBe(2);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("troca o acesso por usuário, preserva a conta e revoga as sessões antigas", async () => {
     const user = await createUser();
     const oldToken = tokenFrom(await attempt({ email: EMAIL, password: PASSWORD }));
@@ -75,13 +124,12 @@ describe("login", () => {
 
   it("recusa usuário duplicado sem trocar a senha da outra conta", async () => {
     const user = await createUser();
-    await setUserLogin({ userId: user.id, username: "Ticiane", password: PASSWORD });
     const other = await prisma.user.create({ data: {
-      email: "outra@example.test", name: "Outra", role: "VIEWER", passwordHash: user.passwordHash,
+      email: "outra@example.test", name: "Outra", role: "VIEWER", username: "ticiane", passwordHash: user.passwordHash,
     } });
-    await expect(setUserLogin({ userId: other.id, username: "TICIANE", password: "Outra123" })).rejects.toMatchObject({ code: "P2002" });
+    await expect(setUserLogin({ userId: user.id, username: "TICIANE", password: "Outra123" })).rejects.toMatchObject({ code: "P2002" });
     expect(await prisma.user.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject({
-      username: null, passwordHash: user.passwordHash, tokenVersion: other.tokenVersion,
+      username: "ticiane", passwordHash: user.passwordHash, tokenVersion: other.tokenVersion,
     });
   });
 
@@ -182,7 +230,7 @@ describe("sessão", () => {
     expect((await (await me(request("GET", "/api/auth/me", token))).json()).mustChangePassword).toBe(true);
 
     const changed = await changePassword(request("POST", "/api/auth/change-password", token, {
-      currentPassword: PASSWORD, newPassword: "Nova-Senha-456",
+      currentPassword: PASSWORD, newPassword: 'NewTest1!' + 'Example',
     }));
     expect(changed.status).toBe(200);
     expect((await listOrders(request("GET", "/api/orders", tokenFrom(changed)))).status).toBe(200);

@@ -10,7 +10,7 @@ import type { SpreadsheetPreview } from "@/lib/import/spreadsheet-preview";
 type Job = { id: string; fileName: string; status: string; dryRun: boolean; total: number; processed: number; error: string | null; createdAt: string; parseErrors: { line: number; message: string }[]; summary: { productsCreated: number; productsUpdated: number; totalUnits: number; invoicesProcessed: number; errors: { line: number; message: string }[] } };
 const labels: Record<string, string> = { PENDING: "Na fila", RUNNING: "Processando", COMPLETED: "Concluído", FAILED: "Requer atenção" };
 const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-export function SpreadsheetImport({ file, onBusyChange, onStart }: { file: File | null; onBusyChange: (busy: boolean) => void; onStart: () => void }) {
+export function SpreadsheetImport({ file, onBusyChange, onStart, initialId }: { initialId?:string; file: File | null; onBusyChange: (busy: boolean) => void; onStart: () => void }) {
   const [preview, setPreview] = useState<SpreadsheetPreview | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [page, setPage] = useState(0);
@@ -18,6 +18,7 @@ export function SpreadsheetImport({ file, onBusyChange, onStart }: { file: File 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const running = useRef(false);
+  const linked=useApiQuery<Job>(initialId?"/api/imports/jobs/"+initialId:null);
   const history = useApiQuery<{ data: Job[] }>("/api/imports/products");
   const refreshHistory = history.refresh;
   const processing = busy || !!job && ["PENDING", "RUNNING"].includes(job.status);
@@ -68,15 +69,16 @@ export function SpreadsheetImport({ file, onBusyChange, onStart }: { file: File 
   const pages = Math.ceil((preview?.rows.length ?? 0) / 50);
   return <div className="space-y-6">
     <button className="btn-primary" disabled={!file || processing || !!preview || !!job} onClick={() => void read()}>{busy ? <Loader2 size={16} className="animate-spin"/> : <Upload size={16}/>} Ler arquivo</button>
+    {linked.data&&<p className="panel">{linked.data.fileName} · {linked.data.error||labels[linked.data.status]} <button className="btn-secondary" disabled={processing} onClick={()=>resume(linked.data!)}>Retomar esta planilha</button></p>}{linked.error&&<ErrorMessage message={linked.error}/>}
     {(error || history.error) && <ErrorMessage message={error || String(history.error)}/>}
     {preview && <section className="panel space-y-4 p-6">
       <h2 className="font-semibold">2. Confira os dados da planilha</h2>
       <p className="text-sm">{preview.rows.length} linhas válidas · {preview.invoices} notas · {preview.totalUnits} peças</p>
-      <p className="text-sm text-gray-600">Destino: estoque MATRIZ, coleção e linha DEFAULT. Os dados e preços dos produtos existentes serão atualizados conforme a planilha. Para corrigir algum dado, edite o XLSX e escolha o arquivo novamente.</p>
+      <p className="text-sm text-gray-600">Destino: estoque da loja, coleção e linha DEFAULT. Os dados e preços dos produtos existentes serão atualizados conforme a planilha. Para corrigir algum dado, edite o XLSX e escolha o arquivo novamente.</p>
       {preview.errors.length > 0 && <div role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900"><p className="font-medium">Corrija os erros antes de confirmar:</p><ul className="mt-2 space-y-1">{preview.errors.map((e, i) => <li key={i}>Linha {e.line}: {e.message}</li>)}</ul></div>}
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">Produtos e quantidades extraídos da planilha</caption><thead><tr>{["Nota / fornecedor", "Produto / SKU", "Cor / tamanho", "Categoria", "Quantidade", "Custo real", "Preço de venda"].map(text => <th scope="col" key={text} className="whitespace-nowrap border-b p-3">{text}</th>)}</tr></thead><tbody>{rows.map((row, i) => <tr key={page * 50 + i}><td className="border-b p-3">{row.invoiceNumber}<br/>{row.supplierName}</td><td className="border-b p-3">{row.internalName}<br/><span className="text-xs text-gray-500">{row.sku}</span></td><td className="border-b p-3">{row.colorName} / {row.sizeName}</td><td className="border-b p-3">{row.categoryName}</td><td className="border-b p-3">{row.quantity}</td><td className="whitespace-nowrap border-b p-3">{money(row.realCost)}</td><td className="whitespace-nowrap border-b p-3">{money(row.commercialValue)}</td></tr>)}</tbody></table></div>
       {pages > 1 && <div className="flex items-center gap-3"><button className="btn-secondary" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Anterior</button><span className="text-sm">Página {page + 1} de {pages}</span><button className="btn-secondary" disabled={page + 1 >= pages} onClick={() => setPage(p => p + 1)}>Próxima</button></div>}
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={processing || !!job || !preview.canImport} onChange={e => setConfirmed(e.target.checked)} className="mt-1"/>Conferi os produtos, quantidades, cores, tamanhos e preços. Autorizo a entrada no estoque MATRIZ e a atualização dos cadastros pela planilha.</label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={processing || !!job || !preview.canImport} onChange={e => setConfirmed(e.target.checked)} className="mt-1"/>Conferi os produtos, quantidades, cores, tamanhos e preços. Autorizo a entrada no estoque da loja e a atualização dos cadastros pela planilha.</label>
       <button className="btn-primary" disabled={!preview.canImport || !confirmed || processing || !!job} onClick={() => void commit()}>Confirmar entrada</button>
     </section>}
     {job && <section className="panel space-y-4 p-6" aria-live="polite">

@@ -60,7 +60,7 @@ export function DashboardShell({ user, children }: DashboardShellProps): React.J
       )}
 
       <div className="flex flex-1 flex-col overflow-hidden print:overflow-visible">
-        <Header userName={user.name} role={user.role} onOpenMobileMenu={() => setIsMobileOpen(true)} />
+        <Header userName={user.name} onOpenMobileMenu={() => setIsMobileOpen(true)} />
         <main id="main-content" className="app-content flex-1 bg-[var(--background)] p-4 sm:p-6 lg:p-8 print:bg-white print:p-0">
           {children}
         </main>

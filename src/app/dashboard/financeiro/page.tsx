@@ -1,11 +1,14 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
 import { useEffect, useState, useCallback } from "react";
 import { Plus, TrendingUp, TrendingDown, Pencil, Save, X, Loader2, Trash2 } from "lucide-react";
+import Link from "next/link";
+import {canEditAccounting,canEditEntry,canDeleteEntry} from "@/lib/financial-entry-controls";
 import { useRouter } from "next/navigation";
 import { clientFetch } from "@/lib/client-fetch";
-import { formatDateOnly } from "@/lib/format";
-import { toDateInputValue } from "@/lib/date";
+
+import { storeDay, displayStoreDay } from "@/lib/date";
 import { DataTable } from "@/components/ui/data-table";
 import { Pagination } from "@/components/ui/pagination";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -13,6 +16,8 @@ import { LoadingSpinner, EmptyState, ErrorMessage } from "@/components/ui/feedba
 import { SubscriptionPixCard } from "@/components/pix/subscription-pix";
 
 interface FinancialEntry {
+  invoiceId: string | null;
+  sourceInvoiceId?: string | null;
   id: string;
   type: string;
   description: string;
@@ -80,22 +85,13 @@ const TYPE_LABELS: Record<string, string> = {
   REFUND: "Reembolso",
 };
 
-function isImmutableEntry(entry: FinancialEntry): boolean {
-  return entry.status === "CANCELLED" || (entry.type === "REVENUE" && entry.order?.status === "CANCELLED");
-}
 
-function canDeleteEntry(entry: FinancialEntry): boolean {
-  return !isImmutableEntry(entry) && !entry.cancellationOrderId;
-}
-
-function canEditEntry(entry: FinancialEntry): boolean {
-  return !isImmutableEntry(entry) && (!entry.cancellationOrderId || entry.status === "PENDING");
-}
 
 const INPUT_CELL =
   "w-full rounded border border-brand-300 bg-brand-50 px-2 py-1 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
 
 interface SummaryResponse {
+  timeZone: string;
   dre: {
     receitaBruta: number;
     deducoesImpostos: number;
@@ -119,7 +115,6 @@ export default function FinanceiroPage(): React.ReactNode {
   const router = useRouter();
   const [entries, setEntries] = useState<EntriesResponse | null>(null);
   const [summary, setSummary] = useState<SummaryResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -135,40 +130,32 @@ export default function FinanceiroPage(): React.ReactNode {
     paymentMethod: "",
   });
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [role, setRole] = useState<string | null>(null);
   const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/auth/me", { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((me: { role?: string } | null) => setRole(me?.role ?? null))
-      .catch(() => setRole(null));
-  }, []);
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       const params = new URLSearchParams({ page: String(page), limit: "20" });
+      const linked=new URLSearchParams(window.location.search).get("entryId");if(linked)params.set("entryId",linked);
       if (typeFilter) params.set("type", typeFilter);
       const [entriesData, summaryData] = await Promise.all([
-        clientFetch<EntriesResponse>(`/api/financial/entries?${params}`),
-        clientFetch<SummaryResponse>("/api/financial/summary"),
+        clientFetch<EntriesResponse>(`/api/financial/entries?${params}`, { signal }),
+        clientFetch<SummaryResponse>("/api/financial/summary", { signal }),
       ]);
+      setError(null);
       setEntries(entriesData);
       setSummary(summaryData);
       setSelectedIds((prev) => prev.filter((id) => entriesData.data.some((e) => e.id === id && canDeleteEntry(e))));
       setEditingId((prev) => prev && entriesData.data.some((e) => e.id === prev && canEditEntry(e)) ? prev : null);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar dados financeiros.");
-    } finally {
-      setIsLoading(false);
     }
   }, [page, typeFilter]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const { loading: isLoading, refresh: fetchData } = useRemoteLoad(loadRemote);
 
   useEffect(() => {
     clientFetch<{ data: CostCenter[] }>("/api/financial/cost-centers?limit=100")
@@ -179,15 +166,16 @@ export default function FinanceiroPage(): React.ReactNode {
   const formatCurrency = (value: number | null | undefined): string =>
     Number(value ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
+  const zone = summary?.timeZone ?? "America/Manaus";
   function startEditing(entry: FinancialEntry): void {
     if (!canEditEntry(entry)) return;
     setEditingId(entry.id);
     setEditForm({
       description: entry.description,
       amount: String(entry.amount),
-      dueDate: toDateInputValue(entry.dueDate ?? entry.competenceDate),
-      cashDate: toDateInputValue(entry.cashDate),
-      status: entry.cancellationOrderId || entry.status === "PAID" ? "PAID" : "PENDING",
+      dueDate: storeDay(entry.dueDate ?? entry.competenceDate, zone),
+      cashDate: storeDay(entry.cashDate, zone),
+      status: (entry.invoiceId || entry.sourceInvoiceId) || entry.cancellationOrderId || entry.status === "PAID" ? "PAID" : "PENDING",
       costCenterId: entry.costCenter?.id ?? "",
       paymentMethod: entry.paymentMethod ?? "",
     });
@@ -206,7 +194,7 @@ export default function FinanceiroPage(): React.ReactNode {
       setError("Informe um valor válido maior que zero.");
       return;
     }
-    if (!isCancellationRefund && !editForm.dueDate) {
+    if (!isCancellationRefund && !(entry.invoiceId || entry.sourceInvoiceId) && !editForm.dueDate) {
       setError("Informe a data de vencimento.");
       return;
     }
@@ -225,11 +213,11 @@ export default function FinanceiroPage(): React.ReactNode {
       await clientFetch(`/api/financial/entries/${id}`, {
         method: "PUT",
         body: {
-          description: editForm.description,
+          ...(!(entry.invoiceId || entry.sourceInvoiceId) && {description:editForm.description}),
           status: editForm.status,
           paymentMethod: editForm.paymentMethod || null,
           ...(editForm.status === "PAID" && { cashDate: editForm.cashDate }),
-          ...(!isCancellationRefund && {
+          ...(!isCancellationRefund && !(entry.invoiceId || entry.sourceInvoiceId) && {
             amount,
             dueDate: editForm.dueDate,
             costCenterId: editForm.costCenterId || null,
@@ -293,46 +281,41 @@ export default function FinanceiroPage(): React.ReactNode {
     setSelectedIds((prev) => (prev.includes(entry.id) ? prev.filter((id) => id !== entry.id) : [...prev, entry.id]));
   }
 
-  const isSeller = role === "SELLER";
   const pageIds = entries?.data.filter(canDeleteEntry).map((e) => e.id) ?? [];
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
 
   const columns = [
-    ...(isSeller
-      ? []
-      : [
-          {
-            key: "select",
-            label: (
-              <input
-                type="checkbox"
-                checked={allSelected}
-                disabled={pageIds.length === 0 || isBulkDeleting || busyId !== null}
-                aria-label="Selecionar todos os lançamentos excluíveis"
-                className="h-4 w-4 cursor-pointer accent-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
-                onChange={(ev) =>
-                  setSelectedIds((prev) =>
-                    ev.target.checked
-                      ? [...new Set([...prev, ...pageIds])]
-                      : prev.filter((id) => !pageIds.includes(id)),
-                  )
-                }
-              />
-            ),
-            render: (e: FinancialEntry) => (
-              <input
-                type="checkbox"
-                checked={selectedIds.includes(e.id)}
-                disabled={!canDeleteEntry(e) || isBulkDeleting || busyId !== null}
-                aria-label={`Selecionar ${e.description}`}
-                title={canDeleteEntry(e) ? "Selecionar lançamento" : "Lançamento protegido contra exclusão"}
-                className="h-4 w-4 cursor-pointer accent-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
-                onClick={(ev) => ev.stopPropagation()}
-                onChange={() => toggleSelection(e)}
-              />
-            ),
-          },
-        ]),
+    {
+      key: "select",
+      label: (
+        <input
+          type="checkbox"
+          checked={allSelected}
+          disabled={pageIds.length === 0 || isBulkDeleting || busyId !== null}
+          aria-label="Selecionar todos os lançamentos excluíveis"
+          className="h-4 w-4 cursor-pointer accent-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+          onChange={(ev) =>
+            setSelectedIds((prev) =>
+              ev.target.checked
+                ? [...new Set([...prev, ...pageIds])]
+                : prev.filter((id) => !pageIds.includes(id)),
+            )
+          }
+        />
+      ),
+      render: (e: FinancialEntry) => (
+        <input
+          type="checkbox"
+          checked={selectedIds.includes(e.id)}
+          disabled={!canDeleteEntry(e) || isBulkDeleting || busyId !== null}
+          aria-label={`Selecionar ${e.description}`}
+          title={canDeleteEntry(e) ? "Selecionar lançamento" : "Lançamento protegido contra exclusão"}
+          className="h-4 w-4 cursor-pointer accent-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={(ev) => ev.stopPropagation()}
+          onChange={() => toggleSelection(e)}
+        />
+      ),
+    },
     {
       key: "type",
       label: "Tipo",
@@ -346,11 +329,12 @@ export default function FinanceiroPage(): React.ReactNode {
     { key: "description", label: "Descrição",
       render: (e: FinancialEntry) => (
         <div className="min-w-40 space-y-1">
-          {editingId === e.id ? (
+          {editingId === e.id && !(e.invoiceId || e.sourceInvoiceId) ? (
             <input value={editForm.description} disabled={busyId === e.id} className={INPUT_CELL}
               aria-label="Descrição do lançamento"
               onChange={(ev) => setEditForm((p) => ({ ...p, description: ev.target.value }))} />
           ) : e.description}
+          {(e.invoiceId || e.sourceInvoiceId) && <Link href="/dashboard/notas-fiscais" className="block text-xs underline">Editar valores pela nota de entrada</Link>}
           {e.cancellationOrderId && e.status === "PENDING" && (
             <p className="max-w-xs whitespace-normal text-xs text-amber-700">Registrar baixa após devolução; sem estorno automático.</p>
           )}
@@ -358,7 +342,7 @@ export default function FinanceiroPage(): React.ReactNode {
       ),
     },
     { key: "costCenter", label: "Centro de Custo",
-      render: (e: FinancialEntry) => editingId === e.id && !e.cancellationOrderId ? (
+      render: (e: FinancialEntry) => editingId === e.id && canEditAccounting(e) ? (
         <select value={editForm.costCenterId} disabled={busyId === e.id} className={INPUT_CELL}
           aria-label="Centro de custo"
           onChange={(ev) => setEditForm((p) => ({ ...p, costCenterId: ev.target.value }))}>
@@ -368,7 +352,7 @@ export default function FinanceiroPage(): React.ReactNode {
       ) : e.costCenter?.name ?? "—",
     },
     { key: "amount", label: "Valor",
-      render: (e: FinancialEntry) => editingId === e.id && !e.cancellationOrderId ? (
+      render: (e: FinancialEntry) => editingId === e.id && canEditAccounting(e) ? (
         <MoneyInput value={editForm.amount} disabled={busyId === e.id} className={INPUT_CELL}
           onChange={(v) => setEditForm((p) => ({ ...p, amount: v }))} />
       ) : formatCurrency(e.amount),
@@ -376,11 +360,11 @@ export default function FinanceiroPage(): React.ReactNode {
     {
       key: "dueDate",
       label: "Vencimento",
-      render: (e: FinancialEntry) => editingId === e.id && !e.cancellationOrderId ? (
+      render: (e: FinancialEntry) => editingId === e.id && canEditAccounting(e) ? (
         <input type="date" value={editForm.dueDate} disabled={busyId === e.id} className={INPUT_CELL}
           aria-label="Data de vencimento"
           onChange={(ev) => setEditForm((p) => ({ ...p, dueDate: ev.target.value }))} />
-      ) : formatDateOnly(e.dueDate ?? e.competenceDate),
+      ) : displayStoreDay(e.dueDate ?? e.competenceDate, zone),
     },
     {
       key: "cashDate",
@@ -390,7 +374,7 @@ export default function FinanceiroPage(): React.ReactNode {
           disabled={busyId === e.id || editForm.status !== "PAID"} className={INPUT_CELL}
           aria-label={e.cancellationOrderId ? "Data da devolução efetiva" : "Data de pagamento"}
           onChange={(ev) => setEditForm((p) => ({ ...p, cashDate: ev.target.value }))} />
-      ) : formatDateOnly(e.cashDate),
+      ) : displayStoreDay(e.cashDate, zone),
     },
     {
       key: "paymentMethod",
@@ -412,7 +396,7 @@ export default function FinanceiroPage(): React.ReactNode {
         if (e.status === "CANCELLED") return <span className="text-xs font-semibold text-gray-500">CANCELLED</span>;
         if (editingId === e.id) {
           return (
-            <select value={editForm.status} disabled={busyId === e.id || Boolean(e.cancellationOrderId)} className={INPUT_CELL}
+            <select value={editForm.status} disabled={busyId === e.id || Boolean(e.cancellationOrderId || (e.invoiceId || e.sourceInvoiceId))} className={INPUT_CELL}
               aria-label="Status do lançamento"
               onChange={(ev) => setEditForm((p) => ({
                 ...p,
@@ -427,8 +411,8 @@ export default function FinanceiroPage(): React.ReactNode {
         }
         if (e.status === "PAID") return <span className="text-xs font-semibold text-green-600">Pago</span>;
         if (e.cancellationOrderId) return <span className="text-xs font-semibold text-amber-700">Reembolso pendente</span>;
-        const due = new Date(e.dueDate ?? e.competenceDate);
-        const today = new Date();
+        const due = storeDay(e.dueDate ?? e.competenceDate, zone);
+        const today = storeDay(new Date(), zone);
         if (due < today) return <span className="text-xs font-semibold text-red-600">Vencido</span>;
         return <span className="text-xs font-semibold text-yellow-600">Pendente</span>;
       },
@@ -437,7 +421,6 @@ export default function FinanceiroPage(): React.ReactNode {
       key: "actions",
       label: "",
       render: (e: FinancialEntry) => {
-        if (isSeller) return null;
         if (!canEditEntry(e) && !canDeleteEntry(e)) {
           return <span className="text-xs text-gray-400" title="Histórico protegido contra edição e exclusão">Protegido</span>;
         }
@@ -458,7 +441,7 @@ export default function FinanceiroPage(): React.ReactNode {
           <div className="flex items-center gap-1">
             {canEditEntry(e) && (
               <button onClick={(ev) => { ev.stopPropagation(); startEditing(e); }} disabled={busy}
-                title={e.cancellationOrderId ? "Registrar baixa após devolução efetiva" : "Editar"}
+                title={(e.invoiceId || e.sourceInvoiceId) ? "Registrar baixa da nota" : e.cancellationOrderId ? "Registrar baixa após devolução efetiva" : "Editar"}
                 className="inline-flex items-center gap-1 whitespace-nowrap rounded p-1.5 text-xs text-brand-600 hover:bg-gray-100 disabled:opacity-50">
                 <Pencil size={16} />
                 {e.cancellationOrderId && "Registrar baixa"}
@@ -528,7 +511,7 @@ export default function FinanceiroPage(): React.ReactNode {
         </div>
       )}
 
-      {!isSeller && <SubscriptionPixCard />}
+      <SubscriptionPixCard />
 
       <div className="flex flex-wrap items-center gap-4">
         <select
@@ -543,7 +526,7 @@ export default function FinanceiroPage(): React.ReactNode {
           <option value="REFUND">Reembolsos</option>
         </select>
 
-        {!isSeller && selectedIds.length > 0 && (
+        {selectedIds.length > 0 && (
           <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
             <span className="text-sm font-medium text-red-800">
               {selectedIds.length} selecionado(s)

@@ -1,3 +1,4 @@
+import { restoreReturnedVariants } from "@/services/catalog-archive-service";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
@@ -10,8 +11,9 @@ import { fromCents, toCents } from "@/lib/money";
 import { getReturnBalances } from "@/services/return-balance-service";
 import { partialItemCents } from "@/lib/allocations";
 import { runIdempotent } from "@/services/idempotency-service";
+import { activeCashForSale } from "@/services/cash-register";
 import { lockOrder } from "@/services/order-lock";
-import { deductAvailableStock, lockStockPositions } from "@/services/stock-lock";
+import { assertUsableLots,deductAvailableStock, lockStockPositions } from "@/services/stock-lock";
 
 const GENERIC_CUSTOMER_PHONE = "00000000000";
 /** Diferença, em centavos, até a qual a troca fecha sem cobrança nem vale-troca. */
@@ -79,6 +81,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const exchange = await runIdempotent(session.sub, "exchanges", request.headers.get("Idempotency-Key"), input, async (tx) => {
       await lockOrder(tx, input.orderId);
+
       const order = await tx.order.findFirst({
         where: { id: input.orderId, deletedAt: null },
         include: {
@@ -87,14 +90,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         },
       });
       if (!order) throw new NotFoundError("Pedido");
-      if (order.status === "CANCELLED" || order.status === "PENDING_PAYMENT") {
+      if (order.status === "CANCELLED" || order.status === "PENDING_PAYMENT" || (order.payOnDelivery && !order.paidAt)) {
         throw new ValidationError(
           "Troca só é permitida para pedidos pagos (não cancelados nem pendentes).",
         );
       }
 
       const location = await tx.location.findFirst({
-        where: { id: input.locationId, deletedAt: null },
+        where: { id: input.locationId, deletedAt: null, isActive: true },
       });
       if (!location) throw new ValidationError("Local de estoque não encontrado.");
 
@@ -171,6 +174,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
 
       const creditCustomerId = input.customerId ?? order.customerId;
+      if (settlementType === "CHARGED") await activeCashForSale(tx, input.locationId);
       if (settlementType === "STORE_CREDIT") {
         const creditCustomer = await tx.customer.findFirst({
           where: { id: creditCustomerId, deletedAt: null },
@@ -188,6 +192,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         variantId: item.variantId,
       })));
 
+      await restoreReturnedVariants(tx, returnedRecords.map(item => item.variantId), session);
       const settingsRow = await tx.setting.findUnique({ where: { key: "operational" } });
       const validity = Number((settingsRow?.value as { storeCreditValidityDays?: number } | null)?.storeCreditValidityDays ?? 0);
       const creditExpiresAt = validity > 0 ? new Date(Date.now() + validity * 86400000) : null;
@@ -231,6 +236,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
 
       // SAÍDA dos itens novos (decremento atômico com guard, sem consumir reserva)
+      await assertUsableLots(tx,input.locationId,newRecords);
       for (const item of newRecords) {
         const deducted = await deductAvailableStock(
           tx,

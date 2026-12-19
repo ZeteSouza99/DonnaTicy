@@ -20,7 +20,7 @@ async function getTokenRole(token: string): Promise<string | null> {
 
   try {
     const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ["HS256"] });
-    return typeof payload.role === "string" ? payload.role : null;
+    return payload.role === "SUPER_ADMIN" ? payload.role : null;
   } catch {
     return null;
   }

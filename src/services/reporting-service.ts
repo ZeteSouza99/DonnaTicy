@@ -3,12 +3,12 @@ import { prisma } from "@/lib/db";
 
 export const RECOGNIZED_STATUSES = ["PAID", "PICKING", "PACKED", "SHIPPED", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"] as const;
 export function recognizedOrders(from: Date, to: Date, locationId?: string): Prisma.OrderWhereInput {
-  return { deletedAt: null, status: { in: [...RECOGNIZED_STATUSES] }, placedAt: { gte: from, lte: to }, ...(locationId && { locationId }) };
+  return { deletedAt: null, OR: [{payOnDelivery:false},{paidAt:{not:null}}], status: { in: [...RECOGNIZED_STATUSES] }, placedAt: { gte: from, lte: to }, ...(locationId && { locationId }) };
 }
 export function financialWhere(from: Date, to: Date, locationId?: string): Prisma.FinancialEntryWhereInput {
   return { deletedAt: null, status: { not: "CANCELLED" }, competenceDate: { gte: from, lte: to },
     AND: [
-      { OR: [{ orderId: null }, { order: { deletedAt: null, status: { not: "PENDING_PAYMENT" } } }] },
+      { OR: [{ orderId: null }, { order: { deletedAt: null, OR:[{payOnDelivery:false},{paidAt:{not:null}}], status: { not: "PENDING_PAYMENT" } } }] },
       ...(locationId ? [{ OR: [{ locationId }, { locationId: null, order: { locationId } }] }] : []),
     ],
   };
@@ -19,7 +19,7 @@ export async function costOfSales(from: Date, to: Date, locationId?: string, fin
   const rows = await prisma.$queryRaw<Array<{ value: Prisma.Decimal }>>`
     SELECT COALESCE(SUM(amount), 0) AS value FROM (
       SELECT oi.cost_price * oi.quantity AS amount FROM order_items oi JOIN orders o ON o.id = oi.order_id
-      WHERE o.deleted_at IS NULL AND (o.status::text NOT IN ('CANCELLED', 'PENDING_PAYMENT') OR (${financial} AND o.status::text = 'CANCELLED' AND o.paid_at IS NOT NULL))
+      WHERE o.deleted_at IS NULL AND (NOT o.pay_on_delivery OR o.paid_at IS NOT NULL) AND (o.status::text NOT IN ('CANCELLED', 'PENDING_PAYMENT') OR (${financial} AND o.status::text = 'CANCELLED' AND o.paid_at IS NOT NULL))
         AND o.placed_at BETWEEN ${from} AND ${to}
         AND (${locationId ?? null}::text IS NULL OR o.location_id = ${locationId ?? null})
       UNION ALL

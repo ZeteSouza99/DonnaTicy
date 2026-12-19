@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { handleApiError } from "@/lib/errors";
+import { ValidationError, handleApiError } from "@/lib/errors";
 import { getPaginationParams, paginate } from "@/lib/pagination";
 import { createVariantSchema } from "@/schemas/catalog";
 import { createAuditLog, getClientIp } from "@/lib/audit";
@@ -12,11 +12,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const { searchParams } = new URL(request.url);
     const { page, limit, skip } = getPaginationParams(searchParams);
     const productId = searchParams.get("productId") ?? undefined;
+    const colorId = searchParams.get("colorId") || undefined;
+    const sizeId = searchParams.get("sizeId") || undefined;
     const search = searchParams.get("search") ?? undefined;
 
     const where = {
       deletedAt: null,
       ...(productId && { productId }),
+      ...(colorId && {colorId}), ...(sizeId && {sizeId}),
+      ...(searchParams.has("simple") && {product:{simple:searchParams.get("simple")==="true"}}),
       ...(search && {
         OR: [
           { sku: { contains: search, mode: "insensitive" as const } },
@@ -36,7 +40,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         include: {
           product: {
             select: {
-              id: true, code: true, name: true, basePrice: true, costPrice: true,
+              id: true, code: true, name: true, simple:true, basePrice: true, costPrice: true,
               collection: { select: { name: true } },
               line: { select: { name: true } },
               category: { select: { name: true } },
@@ -65,6 +69,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const body = await request.json();
     const input = createVariantSchema.parse(body);
 
+    if(await prisma.product.count({where:{id:input.productId,simple:true}})) throw new ValidationError("Produto simples já possui um SKU.");
     const variant = await prisma.productVariant.create({
       data: input,
       include: {

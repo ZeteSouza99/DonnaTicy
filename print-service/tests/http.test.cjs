@@ -81,3 +81,10 @@ test('envia a tira completa em um trabalho e recusa um lote invalido sem tocar n
   assert.equal((await send([label, { ...label, copies:0 }])).status, 400)
   assert.equal(jobs, before + 1)
 })
+
+test('envia etiqueta de produto simples com EAN de fábrica à fila simulada',async()=>{
+  const before=jobs
+  const res=await post('https://donnaticy.vercel.app',{type:'product_label_strip_factory_ean',data:{labels:[{simple:true,productName:'Chá',price:10,barcode:'00000017',sku:'TESTE-INTERNO'}]}})
+  assert.deepEqual(await res.json(),{success:true})
+  assert.equal(jobs,before+1)
+})

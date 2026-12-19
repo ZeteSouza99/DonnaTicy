@@ -1,8 +1,9 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Plus, Trash2, Pencil, Save, X, Loader2 } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Save, X, Loader2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
 import { DataTable } from "@/components/ui/data-table";
 import { LoadingSpinner, EmptyState, ErrorMessage } from "@/components/ui/feedback";
@@ -24,9 +25,6 @@ interface LocationsResponse {
 
 const TYPE_LABELS: Record<string, string> = {
   STORE: "Loja",
-  WAREHOUSE: "Depósito",
-  IN_TRANSIT: "Em Trânsito",
-  VIRTUAL: "Virtual",
 };
 
 interface LocationFormData {
@@ -43,7 +41,6 @@ const INPUT_CELL =
 export default function LocaisPage(): React.ReactNode {
   const router = useRouter();
   const [locations, setLocations] = useState<LocationsResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<LocationFormData>(INITIAL_FORM);
@@ -53,20 +50,18 @@ export default function LocaisPage(): React.ReactNode {
   const [editForm, setEditForm] = useState<LocationFormData>(INITIAL_FORM);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const fetchLocations = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await clientFetch<LocationsResponse>("/api/inventory/locations?limit=50");
+      const data = await clientFetch<LocationsResponse>("/api/inventory/locations?limit=50", { signal });
+      setError(null);
       setLocations(data);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar locais.");
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchLocations(); }, [fetchLocations]);
+  const { loading: isLoading, refresh: fetchLocations } = useRemoteLoad(loadRemote);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>): void {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -91,18 +86,6 @@ export default function LocaisPage(): React.ReactNode {
     }
   }
 
-  async function handleDelete(id: string): Promise<void> {
-    if (!confirm("Tem certeza que deseja excluir este local?")) return;
-    setBusyId(id);
-    try {
-      await clientFetch(`/api/inventory/locations/${id}`, { method: "DELETE" });
-      await fetchLocations();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao excluir local.");
-    } finally {
-      setBusyId(null);
-    }
-  }
 
   function startEditing(l: Location): void {
     setEditingId(l.id);
@@ -170,10 +153,6 @@ export default function LocaisPage(): React.ReactNode {
               className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-brand-600 disabled:opacity-50">
               <Pencil size={16} />
             </button>
-            <button onClick={(e) => { e.stopPropagation(); handleDelete(l.id); }} disabled={busy} title="Excluir"
-              className="rounded p-1.5 text-red-500 hover:bg-red-100 disabled:opacity-50">
-              <Trash2 size={16} />
-            </button>
           </div>
         );
       },
@@ -187,12 +166,12 @@ export default function LocaisPage(): React.ReactNode {
           <button onClick={() => router.push("/dashboard/configuracoes")} className="rounded-lg p-2 hover:bg-gray-100" aria-label="Voltar">
             <ArrowLeft size={20} />
           </button>
-          <h1 className="text-2xl font-bold text-gray-900">Locais / Lojas</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Loja</h1>
         </div>
-        <button onClick={() => setShowForm(!showForm)}
+        {locations?.total === 0 && <button onClick={() => setShowForm(!showForm)}
           className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
-          <Plus size={16} /> Novo Local
-        </button>
+          <Plus size={16} /> Cadastrar loja
+        </button>}
       </div>
 
       {error && <ErrorMessage message={error} />}

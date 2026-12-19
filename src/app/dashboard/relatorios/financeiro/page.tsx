@@ -5,7 +5,7 @@ import { useApiQuery } from "@/hooks/use-api-query";
 import { ErrorMessage } from "@/components/ui/feedback";
 import { ReportShell, KpiBox } from "@/components/reports/report-shell";
 import { formatBRL, formatNumber, formatPct, formatDateOnly } from "@/lib/format";
-import { toLocalDateInputValue } from "@/lib/date";
+import { storeDay } from "@/lib/date";
 import { Loader2 } from "lucide-react";
 
 interface Row {
@@ -23,7 +23,7 @@ interface Row {
 
 interface Resp {
   summary: {
-    from: string; to: string;
+    from: string; to: string; timeZone: string;
     entriesCount: number;
     revenue: number;
     netRevenue: number;
@@ -46,7 +46,6 @@ interface Resp {
   rowLimit: number;
 }
 
-function isoDate(d: Date): string { return toLocalDateInputValue(d); }
 
 const TYPE_COLOR: Record<string, string> = {
   REVENUE: "text-emerald-600",
@@ -58,12 +57,12 @@ const TYPE_COLOR: Record<string, string> = {
 };
 
 export default function FinancialReportPage(): React.ReactNode {
-  const today = new Date();
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const [from, setFrom] = useState(isoDate(monthStart));
-  const [to, setTo] = useState(isoDate(today));
-  const [queryUrl, setQueryUrl] = useState(`/api/reports/financial?from=${from}&to=${to}`);
+  const [selectedFrom, setFrom] = useState<string | null>(null);
+  const [selectedTo, setTo] = useState<string | null>(null);
+  const [queryUrl, setQueryUrl] = useState("/api/reports/financial");
   const { data, loading, error, refresh } = useApiQuery<Resp>(queryUrl);
+  const from = selectedFrom ?? (data ? storeDay(data.summary.from, data.summary.timeZone) : "");
+  const to = selectedTo ?? (data ? storeDay(data.summary.to, data.summary.timeZone) : "");
   const load = () => { setQueryUrl(`/api/reports/financial?from=${from}&to=${to}`); refresh(); };
 
   return (
