@@ -60,7 +60,7 @@ async function main(): Promise<void> {
       await prisma.productPhoto.create({
         data: {
           productId: product.id, colorId: photo.cor ? colors.get(photo.cor) : null, sortOrder,
-          ...await preparePhoto(await readFile(join(folder, "fotos", photo.arquivo))),
+          ...await preparePhoto(await readFile(join(process.cwd(), "public", "loja-demo", photo.arquivo))),
           credit: `Foto de referência: ${photo.autor}, ${photo.licenca}`,
         },
       });

@@ -6,6 +6,7 @@ import { serverEnv } from "@/lib/env";
 import { variantSalePrice } from "@/lib/money";
 import { displayName, displaySize, onlineStoreSettingsSchema, type OnlineStoreSettings } from "@/lib/online-store";
 import { STORE_TAG } from "@/lib/store-cache";
+import { demoProducts, demoSettings, STORE_DEMO } from "./demo-store";
 
 const SETTINGS_KEY = "online_store";
 const CACHE_SECONDS = 60;
@@ -105,5 +106,5 @@ async function loadProducts(): Promise<StoreProduct[]> {
 }
 
 /** O saldo exibido pode ter até um minuto; a reserva no pedido confere o saldo real. */
-export const getStoreProducts = unstable_cache(loadProducts, ["online-store-products"], { tags: [STORE_TAG], revalidate: CACHE_SECONDS });
-export const getStoreSettings = unstable_cache(() => loadOnlineStoreSettings(), ["online-store-settings"], { tags: [STORE_TAG], revalidate: CACHE_SECONDS });
+export const getStoreProducts = STORE_DEMO ? async () => demoProducts : unstable_cache(loadProducts, ["online-store-products"], { tags: [STORE_TAG], revalidate: CACHE_SECONDS });
+export const getStoreSettings = STORE_DEMO ? async () => demoSettings : unstable_cache(() => loadOnlineStoreSettings(), ["online-store-settings"], { tags: [STORE_TAG], revalidate: CACHE_SECONDS });
