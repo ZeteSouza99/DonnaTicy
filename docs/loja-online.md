@@ -29,7 +29,13 @@ Ficha parada há mais de 5 minutos aparece em **Pendências**.
 
 ## Demonstração local
 
-`npm run preview:loja` sobe um PostgreSQL descartável com 13 peças e abre em `http://127.0.0.1:3100/loja`. As fotos em `scripts/loja-demo/fotos` são CC0, do StockSnap, e não mostram os produtos da loja. A foto da capa (`public/loja-capa.webp`, de Matt Moloney, CC0) também é provisória.
+`npm run preview:loja` sobe um PostgreSQL descartável com 13 peças e abre em `http://127.0.0.1:3100/loja`. As fotos em `public/loja-demo` são CC0, do StockSnap, e não mostram os produtos da loja. A foto da capa (`public/loja-capa.webp`, de Matt Moloney, CC0) também é provisória.
+
+## Demonstração publicada
+
+Com `STORE_DEMO=true` no ambiente, `/loja` mostra as mesmas 13 peças de exemplo e simula a compra: depois de "Já fiz o Pix", as etapas avançam sozinhas em cerca de dois minutos. Nada lê nem grava no banco, o QR Code não é um Pix e um aviso fica no topo de todas as páginas. O ERP funciona normalmente.
+
+Para abrir a loja de verdade, remova `STORE_DEMO` na Vercel e publique de novo.
 
 ## Publicação
 

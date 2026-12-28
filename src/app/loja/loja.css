@@ -21,6 +21,7 @@
 
 .loja-pular { position: absolute; left: -9999px; background: var(--papel); color: var(--negro); padding: 10px 16px; z-index: 10; }
 .loja-pular:focus { left: 12px; top: 12px; }
+.loja-demonstracao { padding: 9px var(--margem) !important; background: var(--solimoes); color: var(--negro); font-size: 14px; font-weight: 600; text-align: center; }
 .loja-topo { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 0 var(--margem); background: var(--negro); color: var(--solimoes); }
 .loja-marca { display: block; width: 148px; aspect-ratio: 955 / 225; background: currentColor; mask: url("/loja-marca.png") center / contain no-repeat; }
 .loja-topo nav { display: flex; align-items: center; gap: clamp(14px, 3vw, 32px); font-weight: 550; }

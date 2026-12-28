@@ -84,6 +84,10 @@ export function productPath(code: string): string {
   return `/loja/peca/${encodeURIComponent(code.toLowerCase())}`;
 }
 
+/** Fotos da demonstração são arquivos do próprio site, não do banco. */
+export const DEMO_PHOTO_PREFIX = "demo:";
+
 export function photoUrl(id: string, size: "p" | "g" = "g"): string {
+  if (id.startsWith(DEMO_PHOTO_PREFIX)) return `/loja-demo/${id.slice(DEMO_PHOTO_PREFIX.length)}`;
   return `/api/loja/fotos/${id}?t=${size}`;
 }
