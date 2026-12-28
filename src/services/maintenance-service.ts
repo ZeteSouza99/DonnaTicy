@@ -1,9 +1,12 @@
 import { runAutomations } from "./automation-service";
 import { advancePendingImports } from "./import-job-service";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { serverEnv } from "@/lib/env";
 import { purgeExpiredRateLimits } from "@/lib/rate-limit";
+import { lockOrder } from "./order-lock";
 import { updateOrderStatus } from "./order-status-service";
+import { loadOnlineStoreSettings } from "./online-catalog-service";
 
 const EXPIRE_BATCH = 200;
 
@@ -17,33 +20,54 @@ function logFailure(task: string, error: unknown): void {
   }));
 }
 
-/** Cancela pedidos remotos sem pagamento confirmado no prazo, liberando a reserva de estoque. */
-export async function expirePendingOrders(now = new Date()): Promise<number> {
-  const cutoff = new Date(now.getTime() - serverEnv().PENDING_ORDER_TTL_HOURS * 3_600_000);
+async function cancelStaleOrders(where: Prisma.OrderWhereInput, cutoff: Date): Promise<number> {
+  // Pix informado pela compradora fica à espera da conferência da loja: cancelar perderia um pedido pago.
+  const unpaid = { status: "PENDING_PAYMENT", pixReportedAt: null, placedAt: { lt: cutoff }, deletedAt: null } as const;
   const stale = await prisma.order.findMany({
-    where: { status: "PENDING_PAYMENT", channel: { not: "STORE" }, placedAt: { lt: cutoff }, deletedAt: null },
+    where: { ...where, ...unpaid },
     select: { id: true },
     orderBy: { placedAt: "asc" },
     take: EXPIRE_BATCH,
   });
 
   let expired = 0;
+  let failures = 0;
   for (const { id } of stale) {
     try {
-      await prisma.$transaction((tx) =>
-        updateOrderStatus(tx, {
+      const cancelled = await prisma.$transaction(async (tx) => {
+        const current = await lockOrder(tx, id);
+        if (current.status !== "PENDING_PAYMENT" || current.pixReportedAt || current.placedAt >= cutoff) return false;
+        await updateOrderStatus(tx, {
           id,
           input: { status: "CANCELLED", cancelReason: "Pagamento não confirmado no prazo" },
           session: null,
-        }),
-      );
-      expired++;
+        });
+        return true;
+      });
+      if (cancelled) expired++;
     } catch (error) {
       // Um pedido que exige conciliação manual não impede expirar os demais.
+      failures++;
       logFailure(`expire-order:${id}`, error);
     }
   }
+  if (failures) throw new Error(`Falha ao expirar ${failures} pedido(s). Consulte o log de manutenção.`);
   return expired;
+}
+
+/** Cancela pedidos remotos sem pagamento confirmado no prazo, liberando a reserva de estoque. */
+export async function expirePendingOrders(now = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - serverEnv().PENDING_ORDER_TTL_HOURS * 3_600_000);
+  return cancelStaleOrders({ channel: { not: "STORE" } }, cutoff);
+}
+
+/**
+ * Libera as peças de pedidos do site cujo prazo do Pix acabou. O cron é diário, então isto
+ * também roda antes de cada pedido novo, na página do pedido e na consulta da impressora.
+ */
+export async function expireOnlineOrders(now = new Date()): Promise<number> {
+  const { pixMinutes } = await loadOnlineStoreSettings();
+  return cancelStaleOrders({ publicToken: { not: null } }, new Date(now.getTime() - pixMinutes * 60_000));
 }
 
 export async function expireStoreCredits(now = new Date()): Promise<number> {
@@ -77,5 +101,6 @@ export async function runMaintenance() {
     purgedRevokedTokens: await attempt("revoked-tokens", () => purgeRevokedTokens()),
     expiredStoreCredits: await attempt("store-credits", () => expireStoreCredits()),
     expiredOrders: await attempt("pending-orders", () => expirePendingOrders()),
+    expiredOnlineOrders: await attempt("online-orders", () => expireOnlineOrders()),
   };
 }

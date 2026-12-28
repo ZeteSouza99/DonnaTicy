@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import Link from "next/link";
 import { Package, ExternalLink, Plus, X, Pencil, Save, Loader2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -51,7 +52,6 @@ function formatDate(iso: string): string {
 export default function EntradasMercadoriaPage(): React.ReactNode {
   const [data, setData] = useState<InvoicesResponse | null>(null);
   const [page, setPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
@@ -59,26 +59,22 @@ export default function EntradasMercadoriaPage(): React.ReactNode {
   const [editForm, setEditForm] = useState<InvoiceEditForm>({ description: "", issueDate: "", productsTotal: "", freight: "" });
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       const params = new URLSearchParams({
         page: String(page),
         limit: String(PAGE_SIZE),
       });
-      const res = await clientFetch<InvoicesResponse>(`/api/invoices?${params}`);
+      const res = await clientFetch<InvoicesResponse>(`/api/invoices?${params}`, { signal });
+      setError(null);
       setData(res);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar entradas.");
-    } finally {
-      setIsLoading(false);
     }
   }, [page]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { loading: isLoading, refresh: load } = useRemoteLoad(loadRemote);
 
   function startEditing(nf: InvoiceRow): void {
     setEditingId(nf.id);

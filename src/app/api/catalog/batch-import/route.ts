@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { Prisma } from "@prisma/client";
+import { simpleDimensions } from "@/services/simple-product";
+import { generateUniqueBarcode } from "@/services/internal-barcode";
 import { z } from "@/lib/zod";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { handleApiError, ValidationError } from "@/lib/errors";
 import { createAuditLog, getClientIp } from "@/lib/audit";
-import { barcodeCandidate, internalCodeToSeed, isValidEan13, normalizeInternalCode, onlyDigits } from "@/lib/barcode";
+import { factoryEanError, internalCodeToSeed, isFactoryEan, isValidEan13, normalizeInternalCode, onlyDigits } from "@/lib/barcode";
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -16,8 +17,8 @@ const rowSchema = z.object({
   barcode: z.string().optional(),
   fiscalDescription: z.string().default(""),
   internalDescription: z.string().min(1, "Descrição interna obrigatória."),
-  colorId: z.string().min(1, "Cor obrigatória."),
-  sizeId: z.string().min(1, "Tamanho obrigatório."),
+  colorId: z.string().optional(),
+  sizeId: z.string().optional(),
   categoryId: z.string().min(1, "Categoria obrigatória."),
   quantity: z.number().int().min(0).default(0),
   costUnit: z.number().min(0, "Valor de custo inválido."),
@@ -30,6 +31,8 @@ const batchImportSchema = z.object({
   collectionId: z.string().min(1, "Coleção obrigatória."),
   lineId: z.string().min(1, "Linha obrigatória."),
   locationId: z.string().min(1, "Local de estoque obrigatório."),
+  simple: z.boolean().default(false),
+  saleUnit: z.string().trim().min(1).max(10).default("UN"),
   /** Código interno do produto — base do código de barras gerado. */
   internalCode: z.string().optional(),
   rows: z.array(rowSchema).min(1, "Inclua pelo menos uma peça."),
@@ -60,28 +63,6 @@ function buildProductCode(name: string): string {
   return slug(name).toUpperCase().replace(/-/g, "-").slice(0, 30);
 }
 
-/**
- * Gera um EAN-13 interno único para a variante.
- * Parte da semente derivada do código interno e incrementa até não colidir —
- * tanto com o banco quanto com os códigos já gerados nesta requisição.
- */
-async function generateUniqueBarcode(
-  tx: Prisma.TransactionClient,
-  seedBase: string,
-  offset: number,
-  taken: Set<string>,
-): Promise<string> {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const candidate = barcodeCandidate(seedBase, offset + attempt);
-    if (taken.has(candidate)) continue;    const exists = await tx.productVariant.findUnique({ where: { barcode: candidate }, select: { id: true } });
-    if (!exists) {
-      taken.add(candidate);
-      return candidate;
-    }
-  }
-  throw new ValidationError("Não foi possível gerar um código de barras único. Use outro código interno.");
-}
-
 // ---------------------------------------------------------------------------
 // POST /api/catalog/batch-import
 // ---------------------------------------------------------------------------
@@ -91,6 +72,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const session = await requirePermission(request, "catalog", "write");
     const body = await request.json();
     const input = batchImportSchema.parse(body);
+
+    if (!await prisma.location.count({where:{id:input.locationId,type:"STORE",isActive:true,deletedAt:null}})) throw new ValidationError("Selecione a loja ativa.");
 
     // Agrupa linhas por Descrição Interna (um produto por grupo)
     const groups = new Map<string, typeof input.rows>();
@@ -112,6 +95,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
       for (const [name, group] of groups) {
         const sample = group[0];
+        if(input.simple && (group.length!==1 || sample.colorId || sample.sizeId)) throw new ValidationError("Produto simples deve ter apenas um SKU sem grade.");
+        if(input.simple && !isFactoryEan(sample.barcode ?? "")) throw new ValidationError(factoryEanError);
         const avgCost = group.reduce((s, r) => s + r.costUnit, 0) / group.length;
         const basePrice = parsePriceAvg(sample.priceSuggestion, Math.round(avgCost * 2.5));
         const markup = avgCost > 0 ? ((basePrice - avgCost) / avgCost) * 100 : 0;
@@ -125,6 +110,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         const product = await tx.product.create({
           data: {
             code: productCode,
+            simple:input.simple, saleUnit:input.saleUnit,
             name,
             description: sample.fiscalDescription || undefined,
             collectionId: input.collectionId,
@@ -151,7 +137,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
           // Código de barras: usa o informado (se for EAN-13 válido) ou gera um interno.
           let barcode: string;
-          if (row.barcode && isValidEan13(row.barcode)) {
+          if (row.barcode && (input.simple || isValidEan13(row.barcode))) {
             barcode = onlyDigits(row.barcode);
             const barcodeExists = await tx.productVariant.findUnique({
               where: { barcode },
@@ -166,13 +152,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           }
           barcodeOffset++;
 
+          const dimensions=input.simple ? await simpleDimensions(tx) : {colorId:row.colorId,sizeId:row.sizeId};
+          if(!dimensions.colorId || !dimensions.sizeId) throw new ValidationError("Informe cor e tamanho da grade.");
           const variant = await tx.productVariant.create({
             data: {
               productId: product.id,
               sku: row.code,
               barcode,
-              colorId: row.colorId,
-              sizeId: row.sizeId,
+              colorId: dimensions.colorId,
+              sizeId: dimensions.sizeId,
               additionalCost: 0,
             },
           });

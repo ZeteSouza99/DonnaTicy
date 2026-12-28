@@ -1,4 +1,5 @@
 "use client";
+import { useApiQuery } from "@/hooks/use-api-query";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -54,6 +55,7 @@ interface OrderItemDetail {
   totalPrice: number | string;
   variant: {
     sku: string;
+    barcode?:string|null;
     product: { code: string; name: string };
     color: { name: string; hexValue?: string | null };
     size: { name: string };
@@ -139,8 +141,6 @@ export default function TrocaPage(): React.ReactNode {
   // -------- Busca de pedido --------
   const [orderSearch, setOrderSearch] = useState("");
   const debouncedOrderSearch = useDebounce(orderSearch, 300);
-  const [orderResults, setOrderResults] = useState<OrderSummary[]>([]);
-  const [isSearchingOrders, setIsSearchingOrders] = useState(false);
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [isLoadingOrder, setIsLoadingOrder] = useState(false);
 
@@ -150,8 +150,6 @@ export default function TrocaPage(): React.ReactNode {
   // -------- Itens novos --------
   const [productSearch, setProductSearch] = useState("");
   const debouncedProductSearch = useDebounce(productSearch, 300);
-  const [variantResults, setVariantResults] = useState<Variant[]>([]);
-  const [isSearchingVariants, setIsSearchingVariants] = useState(false);
   const [newItems, setNewItems] = useState<NewItem[]>([]);
   const productInputRef = useRef<HTMLInputElement>(null);
 
@@ -165,69 +163,24 @@ export default function TrocaPage(): React.ReactNode {
 
   // -------- Local padrão (loja) --------
   useEffect(() => {
-    clientFetch<PaginatedResponse<StoreLocation>>("/api/inventory/locations?limit=100")
+    clientFetch<PaginatedResponse<StoreLocation>>("/api/inventory/locations?limit=100&active=true")
       .then((res) => {
-        const store = res.data.find((l) => l.type === "STORE") ?? res.data[0];
+        const store = res.data.find(l => l.id === session.locationId) ?? res.data.find(l => l.type === "STORE") ?? res.data[0];
         if (store) setLocationId(store.id);
       })
       .catch(() => setError("Erro ao carregar locais de estoque."));
-  }, []);
+  }, [session.locationId]);
 
-  // -------- Buscar pedidos --------
-  useEffect(() => {
-    if (order || !debouncedOrderSearch || debouncedOrderSearch.trim().length < 2) {
-      setOrderResults([]);
-      return;
-    }
-    let cancelled = false;
-    setIsSearchingOrders(true);
-    clientFetch<PaginatedResponse<OrderSummary>>(
-      `/api/orders?search=${encodeURIComponent(debouncedOrderSearch)}&limit=10`,
-    )
-      .then((res) => {
-        if (!cancelled) {
-          setOrderResults(
-            res.data.filter((o) => o.status !== "CANCELLED" && o.status !== "PENDING_PAYMENT"),
-          );
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setOrderResults([]);
-      })
-      .finally(() => {
-        if (!cancelled) setIsSearchingOrders(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedOrderSearch, order]);
+  const orderUrl = !order && debouncedOrderSearch.trim().length >= 2 ? `/api/orders?search=${encodeURIComponent(debouncedOrderSearch)}&limit=10` : null;
+  const orderQuery = useApiQuery<PaginatedResponse<OrderSummary>>(orderUrl);
+  const isSearchingOrders = orderQuery.loading;
+  const orderResults = orderUrl && orderQuery.url === orderUrl && !orderQuery.error
+    ? orderQuery.data?.data.filter(o => o.status !== "CANCELLED" && o.status !== "PENDING_PAYMENT") ?? [] : [];
+  const variantUrl = debouncedProductSearch.trim().length >= 2 ? `/api/catalog/variants?search=${encodeURIComponent(debouncedProductSearch)}&limit=40` : null;
+  const variantQuery = useApiQuery<PaginatedResponse<Variant>>(variantUrl);
+  const isSearchingVariants = variantQuery.loading;
+  const variantResults = variantUrl && variantQuery.url === variantUrl && !variantQuery.error ? variantQuery.data?.data ?? [] : [];
 
-  // -------- Buscar variantes novas --------
-  useEffect(() => {
-    if (!debouncedProductSearch || debouncedProductSearch.trim().length < 2) {
-      setVariantResults([]);
-      return;
-    }
-    let cancelled = false;
-    setIsSearchingVariants(true);
-    clientFetch<PaginatedResponse<Variant>>(
-      `/api/catalog/variants?search=${encodeURIComponent(debouncedProductSearch)}&limit=40`,
-    )
-      .then((res) => {
-        if (!cancelled) setVariantResults(res.data);
-      })
-      .catch(() => {
-        if (!cancelled) setVariantResults([]);
-      })
-      .finally(() => {
-        if (!cancelled) setIsSearchingVariants(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedProductSearch]);
-
-  // -------- Selecionar pedido --------
   const selectOrder = useCallback(async (id: string) => {
     setIsLoadingOrder(true);
     setError(null);
@@ -235,7 +188,6 @@ export default function TrocaPage(): React.ReactNode {
       const detail = await clientFetch<OrderDetail>(`/api/orders/${id}`);
       setOrder(detail);
       setReturnedQty({});
-      setOrderResults([]);
       setOrderSearch("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro ao carregar o pedido.");
@@ -244,6 +196,9 @@ export default function TrocaPage(): React.ReactNode {
     }
   }, []);
 
+  const [scanReturn,setScanReturn]=useState("");
+  function scanReturned(){const matches=order?.items.filter(i=>i.variant.sku===scanReturn.trim()||i.variant.barcode===scanReturn.trim())??[];
+   const i=matches.find(i=>(returnedQty[i.id]??0)<i.returnableQty);if(!i){setError("Item ausente ou quantidade já devolvida.");return;}setReturnedQty(p=>({...p,[i.id]:(p[i.id]??0)+1}));setScanReturn("");setError(null);}
   function resetAll(): void {
     setOrder(null);
     setReturnedQty({});
@@ -461,6 +416,7 @@ export default function TrocaPage(): React.ReactNode {
         </div>
       )}
 
+      {order&&<label className="block">Ler peça devolvida<input className="field-input" value={scanReturn} onChange={e=>setScanReturn(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();scanReturned();}}}/></label>}
       {/* Passo 1: selecionar pedido */}
       {!order ? (
         <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -471,6 +427,7 @@ export default function TrocaPage(): React.ReactNode {
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
+              onKeyDown={async e=>{if(e.key!=="Enter")return;e.preventDefault();const code=orderSearch.trim();if(!code)return;try{const r=await clientFetch<PaginatedResponse<OrderSummary>>("/api/orders?exactCode="+encodeURIComponent(code));if(r.data.length!==1||["CANCELLED","PENDING_PAYMENT"].includes(r.data[0].status))throw new Error("Comprovante não encontrado ou venda indisponível.");await selectOrder(r.data[0].id);}catch(e){setError(e instanceof Error?e.message:"Falha ao consultar o comprovante.");}}}
               value={orderSearch}
               onChange={(e) => setOrderSearch(e.target.value)}
               placeholder="Buscar por código do pedido, cliente ou SKU..."

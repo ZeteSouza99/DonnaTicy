@@ -3,10 +3,16 @@
 Tela única disponível em `/dashboard/notas-fiscais/importar` e `/dashboard/catalogo/importar`. As duas rotas usam o mesmo componente e aceitam XLSX, XML, PDF e fotos no mesmo campo. O formato é identificado antes da leitura. Não é necessário trocar de tela ou selecionar o arquivo novamente.
 
 1. Enviar XML autorizado de NF-e modelo 55, PDF do DANFE ou fotos de todas as páginas.
-2. Conferir os dados, escolher o estoque e distribuir as peças por cor e tamanho. É possível vincular variantes existentes ou criar produtos novos, informando categoria e preço de venda. O preenchimento de categoria e multiplicador de preço pode ser aplicado em lote.
+2. Escolher o estoque e a categoria. Em Configurações → Categorias, a opção “Produto simples por padrão” sugere um SKU por produto no cadastro manual e na importação. A conferência permite ajustar o tipo em cada linha, inclusive em notas mistas. Para roupas com grade, distribuir as quantidades por cor e tamanho. Para produtos simples, conferir a unidade de venda e quantas unidades vêm em cada embalagem. A categoria e o multiplicador de preço podem ser preenchidos em lote.
 3. Salvar a conferência para continuar depois ou confirmar a entrada. Ler o documento e salvar a conferência não movimentam estoque.
 
-A nota pode agrupar cores e tamanhos em uma única linha. O sistema exige que a distribuição some a quantidade da nota; não inventa informações ausentes. PDFs e fotos só são aceitos quando a leitura identifica a chave, os itens e os totais consistentes. Outras diagramações, leitura incompleta, caixas ou quantidades fracionadas devem ser conferidas por outro processo; o XML é preferível para leitura estruturada.
+Para um produto simples, a quantidade de estoque é a quantidade recebida multiplicada pelas unidades de venda por embalagem. Duas caixas de chá vendidas fechadas geram duas unidades. Um display XPLOD com 24 flaconetes vendidos avulsos gera 24 unidades, com o custo do display dividido por 24. Ao confirmar a entrada, o sistema guarda o vínculo entre fornecedor, código, descrição da apresentação, unidade de compra e SKU. Na próxima nota com a mesma apresentação, o SKU e a conversão aparecem bloqueados para edição. Se o fornecedor mudar a embalagem do mesmo código, selecione o SKU já vinculado, confira o novo fator e confirme a apresentação.
+
+Na planilha de grade, uma linha que coincida com o código ou SKU de um produto simples aparece como erro na prévia. Para recebê-lo, use a entrada por documento. O servidor também confere esse vínculo ao processar cada nota. Em caso de conflito, nenhuma linha daquela nota é lançada.
+
+A distribuição da grade deve somar a quantidade recebida. Quantidades fracionadas de compra requerem outro processo. PDFs e fotos precisam conter chave, itens e totais legíveis e consistentes. O XML é preferível para leitura estruturada.
+
+**EAN de fábrica dos produtos simples.** A conferência aproveita o EAN comercial de 8 ou 13 dígitos do XML quando a embalagem recebida é a unidade de venda. Ao abrir um display para venda avulsa, leia o código impresso na unidade. Nas entradas seguintes, a apresentação reconhecida recupera o SKU e seu EAN. No cadastro manual, digite ou leia o EAN antes de salvar. A etiqueta usa esse código, inclusive seus zeros iniciais. O cadastro com grade mantém a geração de códigos internos.
 
 ## Leitores de PDF e imagem
 
@@ -48,7 +54,7 @@ O OCR pode confundir letras e números nos códigos e descrições. A conferênc
 
 O botão “Baixar modelo XLSX” fornece os cabeçalhos reconhecidos. A leitura usa a primeira aba e apresenta produtos, SKU, cor, tamanho, categoria, quantidade, custo e preço de venda. A API de prévia exige imports:write e não grava no banco. Erros por linha impedem confirmar; corrija o XLSX e escolha o arquivo novamente. Não há mapeamento automático de cabeçalhos arbitrários.
 
-A confirmação explícita envia o mesmo arquivo para o importador existente. A entrada mantém o estoque MATRIZ, coleção e linha DEFAULT, atualiza preços conforme a planilha e preserva o processamento por nota e histórico retomável. PDF/XML/fotos mantêm a distribuição de cor/tamanho e a conferência salva. O botão “Escolher outro arquivo” confirma o descarte das edições ainda não salvas.
+A confirmação explícita envia o mesmo arquivo para o importador existente. A entrada mantém o estoque da loja ativa, coleção e linha DEFAULT, atualiza preços conforme a planilha e preserva o processamento por nota e histórico retomável. PDF, XML e fotos usam a conferência por produto simples ou por grade. O botão “Escolher outro arquivo” confirma o descarte das edições ainda não salvas.
 
 Validação dos novos fluxos: `npm test -- tests/import-files.test.ts tests/spreadsheet-preview-api.test.ts`.
 

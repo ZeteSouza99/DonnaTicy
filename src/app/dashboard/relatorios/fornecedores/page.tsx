@@ -25,7 +25,7 @@ interface Row {
   completedOrders: number;
   pendingOrders: number;
   cancelledOrders: number;
-  totalSpent: number;
+  committedAmount: number;
   avgOrderValue: number;
   isActive: boolean;
 }
@@ -34,7 +34,7 @@ interface Resp {
   summary: {
     total: number;
     active: number;
-    totalSpent: number;
+    committedAmount: number;
     totalOrders: number;
     avgQuality: number;
     avgDelivery: number;
@@ -59,14 +59,14 @@ export default function SuppliersReportPage(): React.ReactNode {
   return (
     <ReportShell
       title="Performance de Fornecedores"
-      description="Pedidos, valor gasto, scores de qualidade e entrega"
+      description="Valor dos pedidos aprovados ou em etapas posteriores, inclusive recebimentos parciais."
       exportFilename="fornecedores"
       exportRows={data.rows as unknown as Record<string, unknown>[]}
     >
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         <KpiBox label="Fornecedores" value={formatNumber(data.summary.total)} hint={`${data.summary.active} ativos`} />
         <KpiBox label="Pedidos totais" value={formatNumber(data.summary.totalOrders)} />
-        <KpiBox label="Valor gasto" value={formatBRL(data.summary.totalSpent)} tone="negative" />
+        <KpiBox label="Valor comprometido" value={formatBRL(data.summary.committedAmount)} tone="negative" />
         <KpiBox label="Qualidade média" value={data.summary.avgQuality.toFixed(2)} hint="0-10" />
         <KpiBox label="Entrega média" value={data.summary.avgDelivery.toFixed(2)} hint="0-10" />
         <KpiBox label="Tipos" value={Object.values(data.summary.byType).reduce((s, n) => s + n, 0).toString()} />
@@ -84,8 +84,8 @@ export default function SuppliersReportPage(): React.ReactNode {
               <th className="px-3 py-2 text-right">Pedidos</th>
               <th className="px-3 py-2 text-right">Recebidos</th>
               <th className="px-3 py-2 text-right">Pendentes</th>
-              <th className="px-3 py-2 text-right">Total gasto</th>
-              <th className="px-3 py-2 text-right">Tkt médio</th>
+              <th className="px-3 py-2 text-right">Valor comprometido</th>
+              <th className="px-3 py-2 text-right">Média por pedido aprovado</th>
               <th className="px-3 py-2 text-center">Qualidade</th>
               <th className="px-3 py-2 text-center">Entrega</th>
               <th className="px-3 py-2 text-center">Score</th>
@@ -102,7 +102,7 @@ export default function SuppliersReportPage(): React.ReactNode {
                 <td className="px-3 py-2 text-right">{r.ordersCount}</td>
                 <td className="px-3 py-2 text-right text-emerald-600">{r.completedOrders}</td>
                 <td className="px-3 py-2 text-right text-amber-600">{r.pendingOrders}</td>
-                <td className="px-3 py-2 text-right font-medium">{formatBRL(r.totalSpent)}</td>
+                <td className="px-3 py-2 text-right font-medium">{formatBRL(r.committedAmount)}</td>
                 <td className="px-3 py-2 text-right">{formatBRL(r.avgOrderValue)}</td>
                 <td className="px-3 py-2 text-center">{r.qualityScore.toFixed(1)}</td>
                 <td className="px-3 py-2 text-center">{r.deliveryScore.toFixed(1)}</td>

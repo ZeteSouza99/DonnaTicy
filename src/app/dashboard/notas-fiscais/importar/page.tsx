@@ -1,1 +1,1 @@
-export { default } from "@/components/imports/import-workspace";
+export {default} from "@/app/dashboard/catalogo/importar/page";

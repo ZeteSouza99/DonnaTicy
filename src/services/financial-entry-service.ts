@@ -1,3 +1,5 @@
+import { serverEnv } from "@/lib/env";
+import { storeDay } from "@/lib/date";
 import type { FinancialEntry, Order, Prisma } from "@prisma/client";
 import type { z } from "@/lib/zod";
 import type { JwtPayload } from "@/lib/auth";
@@ -66,7 +68,7 @@ function assertMutableEntry(entry: FinancialEntry, order?: Order): void {
 
 function parseEntryDate(value: string, existing: Date | null): Date {
   // O formulário usa apenas o dia: um valor idêntico não deve perder a hora original.
-  if (existing && value === existing.toISOString().slice(0, 10)) return existing;
+  if (existing && value === storeDay(existing, serverEnv().APP_TIMEZONE)) return existing;
   return parseDateOnly(value);
 }
 
@@ -103,6 +105,11 @@ export async function updateFinancialEntry(
   const changedFields = (Object.keys(data) as Array<keyof typeof data>).filter(
     (field) => data[field] !== undefined && !sameValue(data[field], existing[field]),
   );
+  if ((existing.invoiceId || existing.sourceInvoiceId) && changedFields.some(field =>
+    ["amount", "type", "competenceDate", "dueDate", "description", "category", "costCenterId", "documentType", "documentNumber"].includes(field) ||
+    (field === "status" && (existing.status !== "PENDING" || input.status !== "PAID")))) {
+    throw new ConflictError("Edite os dados da compra pela nota de entrada. A baixa é registrada no financeiro.");
+  }
   let refundedPaymentIds: string[] = [];
 
   if (existing.cancellationOrderId) {
@@ -176,6 +183,7 @@ export async function deleteFinancialEntries(
   const { entries, orders } = await lockFinancialEntries(tx, ids);
   for (const entry of entries) {
     assertMutableEntry(entry, entry.orderId ? orders.get(entry.orderId) : undefined);
+    if (entry.invoiceId || entry.sourceInvoiceId) throw new ConflictError("A despesa vinculada a uma nota não pode ser excluída.");
     if (entry.cancellationOrderId) {
       throw new ConflictError("Reembolsos de cancelamento não podem ser excluídos, nem em lote.");
     }

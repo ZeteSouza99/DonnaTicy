@@ -4,6 +4,7 @@ import { ForbiddenError } from "@/lib/errors";
 import { generateTemplateBuffer } from "@/lib/import/spreadsheet-parser";
 const { permission } = vi.hoisted(() => ({ permission: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requirePermission: permission }));
+vi.mock("@/lib/import/run-import", () => ({spreadsheetCatalogErrors:vi.fn().mockResolvedValue([])}));
 import { POST } from "@/app/api/imports/products/preview/route";
 
 describe("API de conferência XLSX", () => {

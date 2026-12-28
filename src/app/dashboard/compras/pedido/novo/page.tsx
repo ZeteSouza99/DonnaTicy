@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -30,7 +31,6 @@ export default function NovoPedidoCompraPage(): React.ReactNode {
   const router = useRouter();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [materials, setMaterials] = useState<RawMaterial[]>([]);
-  const [isLoadingOptions, setIsLoadingOptions] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,22 +42,21 @@ export default function NovoPedidoCompraPage(): React.ReactNode {
   const [itemQty, setItemQty] = useState(1);
   const [itemPrice, setItemPrice] = useState("");
 
-  const fetchOptions = useCallback(async () => {
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       const [sup, mat] = await Promise.all([
-        clientFetch<{ data: Supplier[] }>("/api/purchasing/suppliers?limit=200"),
-        clientFetch<{ data: RawMaterial[] }>("/api/purchasing/materials?limit=200"),
+        clientFetch<{ data: Supplier[] }>("/api/purchasing/suppliers?limit=200", { signal }),
+        clientFetch<{ data: RawMaterial[] }>("/api/purchasing/materials?limit=200", { signal }),
       ]);
       setSuppliers(sup.data);
       setMaterials(mat.data);
     } catch {
+      if (signal.aborted) return;
       setError("Erro ao carregar opções.");
-    } finally {
-      setIsLoadingOptions(false);
     }
   }, []);
 
-  useEffect(() => { fetchOptions(); }, [fetchOptions]);
+  const { loading: isLoadingOptions } = useRemoteLoad(loadRemote);
 
   function addItem(): void {
     if (!selectedMaterial || itemQty < 1 || !itemPrice) return;

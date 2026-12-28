@@ -80,7 +80,7 @@ export const updateFinancialEntrySchema = financialEntryBaseSchema.partial().ext
 export const createCostCenterSchema = z.object({
   code: z.string().min(2).regex(/^[A-Z0-9-]+$/, "Código deve conter apenas letras maiúsculas, números e hífens."),
   name: z.string().min(2, "Nome deve ter no mínimo 2 caracteres."),
-  type: z.enum(["STORE", "ECOMMERCE", "WAREHOUSE", "CORPORATE"]),
+  type: z.enum(["STORE", "ECOMMERCE", "CORPORATE"]),
   locationId: z.string().optional(),
 });
 

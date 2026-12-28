@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings as SettingsIcon, Users, Store, Database, Tags, Palette, Ruler, Layers, Shirt, KeyRound, Printer } from "lucide-react";
+import { Settings as SettingsIcon, Store, Database, Tags, Palette, Ruler, Layers, Shirt, KeyRound, Printer } from "lucide-react";
 
 export default function ConfiguracoesPage(): React.ReactNode {
   const sections = [
@@ -17,15 +17,9 @@ export default function ConfiguracoesPage(): React.ReactNode {
       href: "/dashboard/configuracoes/conta",
     },
     {
-      icon: Users,
-      title: "Usuários",
-      description: "Gerenciar operadores, gerentes e permissões de acesso.",
-      href: "/dashboard/configuracoes/usuarios",
-    },
-    {
       icon: Store,
-      title: "Locais / Lojas",
-      description: "Configurar lojas, centros de distribuição e pontos de estoque.",
+      title: "Loja",
+      description: "Editar os dados da loja.",
       href: "/dashboard/configuracoes/locais",
     },
     {

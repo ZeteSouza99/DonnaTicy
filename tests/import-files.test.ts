@@ -30,7 +30,7 @@ function sampleRow() {
 describe("prévia de XLSX sem gravação", () => {
   it("extrai produtos e soma peças por nota/fornecedor", async () => {
     const row=sampleRow();
-    const result=await previewSpreadsheet(workbookFile([{...row,QUANT:4},{...row,SKU:"OUTRO-M",Tamanho:"M",QUANT:3}]));
+    const result=await previewSpreadsheet(workbookFile([{...row,QUANT:4,"VALOR TOTAL":240,"Valor Total Produtos":420,"Valor Total NF":420},{...row,SKU:"OUTRO-M",Tamanho:"M",QUANT:3,"VALOR TOTAL":180,"Valor Total Produtos":420,"Valor Total NF":420}]));
     expect(result).toMatchObject({canImport:true,totalUnits:7,invoices:1,totalRows:2,errors:[]});
     expect(result.rows[0]).toMatchObject({sku:"CJ-SHORT-CAMILA-TERRA-P",colorName:"TERRA",sizeName:"P",commercialValue:179,quantity:4});
   });

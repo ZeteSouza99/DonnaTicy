@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
-import { parseSpreadsheet, type ParsedRow } from "@/lib/import/spreadsheet-parser";
+import { invoiceTotalsError, parseSpreadsheet, type ParsedRow } from "@/lib/import/spreadsheet-parser";
 import { executeImport, type ImportSummary } from "@/lib/import/run-import";
 import { createAuditLogTx } from "@/lib/audit";
-import { findExistingReceipt } from "./invoice-receipt-service";
+import { findExistingReceipt, lockReceiptNumber } from "./invoice-receipt-service";
 
 const emptySummary: ImportSummary = { invoicesProcessed: 0, invoicesCreated: 0, invoicesUpdated: 0, productsCreated: 0, productsUpdated: 0, variantsCreated: 0, variantsUpdated: 0, stockEntered: 0, totalUnits: 0, errors: [] };
 const publicJob = { id: true, fileName: true, status: true, dryRun: true, total: true, processed: true, summary: true, parseErrors: true, error: true, createdAt: true, updatedAt: true } as const;
@@ -46,11 +46,12 @@ export async function advanceImportJob(id: string, userId: string, retry = false
       const pending = rows.slice(job.processed);
       const key = invoiceKey(pending[0]);
       const batch = pending.filter((row) => invoiceKey(row) === key);
+      const mismatch = invoiceTotalsError(batch);
+      if (mismatch) throw new ValidationError(mismatch);
       if(!job.dryRun) {
-        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('invoice-receipts',0))`;
+        await lockReceiptNumber(tx, batch[0].invoiceNumber);
         if(await findExistingReceipt(tx,batch[0].invoiceNumber,batch[0].supplierName)) throw new ConflictError(`A nota ${batch[0].invoiceNumber} já foi importada. Nenhum estoque foi alterado.`);
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`invoice:${key}`},0))`;
-        const existing = await tx.invoice.findUnique({ where: { number_supplierName: { number: batch[0].invoiceNumber, supplierName: batch[0].supplierName } }, include: { _count: { select: { items: true } } } });
+        const existing = await tx.invoice.findFirst({ where: { number: batch[0].invoiceNumber, supplierName: batch[0].supplierName, series: null }, include: { _count: { select: { items: true } } } });
         if(existing && existing._count.items > 0) throw new ConflictError(`A nota ${batch[0].invoiceNumber} já possui itens importados. Nenhum estoque deste grupo foi alterado.`);
       }
       const next = await executeImport(batch, job.dryRun, tx, true);

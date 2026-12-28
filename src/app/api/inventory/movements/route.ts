@@ -60,6 +60,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       throw new ValidationError("Pelo menos uma localização (origem ou destino) é obrigatória.");
     }
 
+    if (input.reason === "TRANSFER" || (input.fromLocationId && input.toLocationId)) throw new ValidationError("Transferências entre locais não estão disponíveis na loja única.");
+    if (!await prisma.location.count({ where: { id: input.fromLocationId ?? input.toLocationId, type: "STORE", isActive: true, deletedAt: null } })) throw new ValidationError("Local diferente da loja ativa.");
+
     // FK validation
     const variant = await prisma.productVariant.findFirst({
       where: { id: input.variantId, deletedAt: null },

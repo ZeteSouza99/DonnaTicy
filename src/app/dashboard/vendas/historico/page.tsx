@@ -1,6 +1,8 @@
 "use client";
+import { SaleAction } from "@/components/pos/sale-action";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback, Suspense } from "react";
+import { useState, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Search, ClipboardList, Receipt, Repeat } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -10,6 +12,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { LoadingSpinner, EmptyState, ErrorMessage } from "@/components/ui/feedback";
 
 interface Order {
+  items: { id: string; quantity: number; variant: { product: { name: string } } }[];
   id: string;
   code: string;
   status: string;
@@ -116,25 +119,19 @@ function HistoricoContent(): React.ReactNode {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [orders, setOrders] = useState<OrdersResponse | null>(null);
   const [exchanges, setExchanges] = useState<ExchangesResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 500);
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    setPage(1);
-    setStatusFilter("");
-  }, [debouncedSearch, tab]);
 
-  const fetchOrders = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       if (tab === "trocas") {
         const sp = new URLSearchParams({ page: String(page), limit: "20" });
-        const data = await clientFetch<ExchangesResponse>(`/api/sales/exchanges?${sp}`);
+        const data = await clientFetch<ExchangesResponse>(`/api/sales/exchanges?${sp}`, { signal });
+        setError(null);
         setExchanges(data);
         return;
       }
@@ -148,21 +145,36 @@ function HistoricoContent(): React.ReactNode {
         sp.set("status", SALES_STATUSES.join(","));
       }
 
-      const data = await clientFetch<OrdersResponse>(`/api/orders?${sp}`);
+      sp.set("includeItems", "true");
+      const data = await clientFetch<OrdersResponse>(`/api/orders?${sp}`, { signal });
+      setError(null);
       setOrders(data);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar histórico.");
-    } finally {
-      setIsLoading(false);
     }
   }, [page, debouncedSearch, statusFilter, tab]);
 
-  useEffect(() => {
-    void fetchOrders();
-  }, [fetchOrders]);
+  const { loading: isLoading, refresh: fetchOrders } = useRemoteLoad(loadRemote);
 
+  const cancellation = params.get("acao") === "cancelar";
+  const [target,setTarget]=useState<Order|null>(null);
+  const [action,setAction]=useState<"cancel"|"payment"|null>(null);
+  const [message,setMessage]=useState("");
+  const [anchor,setAnchor]=useState<{x:number;y:number}|null>(null);
+  function openActions(order: Order,point?:{x:number;y:number}) { if(order.status==="CANCELLED"){setMessage("Esta venda já foi cancelada.");return;} setAnchor(point ?? null);setTarget(order); setAction(cancellation ? "cancel" : null);setMessage(""); }
   const columns = [
+    {key:"actions",label:"Ações",render:(o:Order)=><button className="btn-secondary" disabled={o.status==="CANCELLED"} onClick={e=>{e.stopPropagation();openActions(o)}}>{cancellation?"Cancelar venda":"Ações"}</button>},
     { key: "code", label: "Nº Pedido" },
+    {
+      key: "items",
+      label: "Peças vendidas",
+      render: (order: Order) => order.items.length ? (
+        <ul className="min-w-32 max-w-72 whitespace-normal">
+          {order.items.map(item => <li key={item.id}>{item.quantity} × {item.variant.product.name}</li>)}
+        </ul>
+      ) : "—",
+    },
     {
       key: "customer",
       label: "Cliente",
@@ -251,6 +263,12 @@ function HistoricoContent(): React.ReactNode {
 
   return (
     <div className="space-y-6">
+      {cancellation && <p>Selecione a venda que deseja cancelar.</p>}
+      {message && <p role="status">{message}</p>}
+      {target && !action && <div className="fixed inset-0 z-50" onClick={()=>setTarget(null)}><div role="menu" onKeyDown={e=>{if(e.key==="Escape")setTarget(null)}} onClick={e=>e.stopPropagation()} style={anchor?{top:Math.max(4,Math.min(anchor.y,window.innerHeight-160)),left:Math.max(4,Math.min(anchor.x,window.innerWidth-300))}:undefined} aria-label={"Ações de "+target.code} className="panel fixed top-1/3 left-[10%] grid w-72 gap-2 p-4">
+        <strong>{target.code}</strong><button autoFocus role="menuitem" className="btn-secondary" onClick={()=>setAction("payment")}>Ajustar pagamento</button>
+        <button className="btn-secondary" onClick={()=>setTarget(null)}>Fechar</button></div></div>}
+      {target && action && <SaleAction order={target} action={action} onClose={()=>setTarget(null)} onSaved={()=>{setMessage(action==="cancel"?"Venda cancelada. Estoque atualizado.":"Pagamento atualizado.");setTarget(null);void fetchOrders()}}/>}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
@@ -269,7 +287,7 @@ function HistoricoContent(): React.ReactNode {
       <div className="flex gap-1 border-b border-gray-200">
         <button
           type="button"
-          onClick={() => setTab("pedidos")}
+          onClick={() => { setPage(1); setStatusFilter(""); setTab("pedidos"); }}
           className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
             tab === "pedidos"
               ? "border-brand-600 text-brand-700"
@@ -281,7 +299,7 @@ function HistoricoContent(): React.ReactNode {
         </button>
         <button
           type="button"
-          onClick={() => setTab("vendas")}
+          onClick={() => { setPage(1); setStatusFilter(""); setTab("vendas"); }}
           className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
             tab === "vendas"
               ? "border-brand-600 text-brand-700"
@@ -293,7 +311,7 @@ function HistoricoContent(): React.ReactNode {
         </button>
         <button
           type="button"
-          onClick={() => setTab("trocas")}
+          onClick={() => { setPage(1); setStatusFilter(""); setTab("trocas"); }}
           className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
             tab === "trocas"
               ? "border-brand-600 text-brand-700"
@@ -314,15 +332,15 @@ function HistoricoContent(): React.ReactNode {
           />
           <input
             type="text"
-            placeholder="Buscar por nº pedido ou cliente..."
+            placeholder="Buscar por pedido, cliente, peça ou SKU..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setPage(1); setStatusFilter(""); setSearch(e.target.value); }}
             className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
           />
         </div>
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
           className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
           aria-label="Filtrar por status"
         >
@@ -376,6 +394,7 @@ function HistoricoContent(): React.ReactNode {
         <div className={isLoading ? "opacity-50 transition-opacity" : "transition-opacity"}>
           <DataTable
             columns={columns}
+            onRowContextMenu={openActions}
             data={orders.data}
             keyExtractor={(o) => o.id}
             onRowClick={(o) => router.push(`/dashboard/vendas/${o.id}`)}

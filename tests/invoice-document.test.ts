@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { parseDanfeText, pdfTextLines, validAccessKey, validateInvoiceDocument, validateReceiptReview } from "../src/lib/import/invoice-document";
 import { invoiceFixture, danfeFixture } from "./fixtures/invoice-document";
+import { xmlItemNumber } from "../src/lib/import/invoice-browser";
 
 describe("leitura e conferência da nota", () => {
+  it("aceita a numeração explícita em atributo ou elemento e rejeita numeração ambígua", () => {
+    expect(xmlItemNumber(null, ["27"])).toBe(27);
+    expect(xmlItemNumber("27", [])).toBe(27);
+    expect(xmlItemNumber("027", ["27"])).toBe(27);
+    expect(() => xmlItemNumber(null, [])).toThrow(/numeração/);
+    expect(() => xmlItemNumber(null, ["0"])).toThrow(/numeração/);
+    expect(() => xmlItemNumber("1", ["2"])).toThrow(/divergente/);
+    expect(() => xmlItemNumber(null, ["2", "2"])).toThrow(/numeração/);
+  });
   const metadata = {source: "pdf" as const, fileName: "teste.pdf", fileHash: "b".repeat(64)};
   it("reconhece 22 itens em duas páginas e mantém os totais e códigos", () => {
     const doc = parseDanfeText(danfeFixture().text, metadata);
@@ -40,7 +50,8 @@ describe("leitura e conferência da nota", () => {
     expect(()=>validateInvoiceDocument({...doc,accessKey:doc.accessKey.slice(0,-1)+(doc.accessKey.endsWith("0")?"1":"0")})).toThrow(/Chave/);
     expect(()=>validateInvoiceDocument({...doc,number:"53"})).toThrow(/correspondem/);
     expect(()=>validateInvoiceDocument({...doc,items:[{...doc.items[0],quantity:1.5}]})).toThrow(/fracionada/);
-    expect(()=>validateInvoiceDocument({...doc,items:[{...doc.items[0],unit:"CX"}]})).toThrow(/conversão/);
+    const boxed=validateInvoiceDocument({...doc,items:[{...doc.items[0],unit:"CX"}]});
+    expect(()=>validateReceiptReview(boxed,{locationId:"L",collectionId:"C",lineId:"L",confirmed:true,items:[{line:1,salePrice:0,allocations:[{quantity:4,variantId:"existing"}]}]})).toThrow(/conversão/);
     expect(()=>validateInvoiceDocument({...doc,items:[{...doc.items[0],line:2}]})).toThrow(/sequência/);
   });
   it("exige distribuição completa, categoria e preço para novos produtos", () => {

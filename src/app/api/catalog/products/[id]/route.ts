@@ -1,3 +1,4 @@
+import { archiveCatalog } from "@/services/catalog-archive-service";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
       include: {
         collection: { select: { id: true, name: true, code: true } },
         line: { select: { id: true, name: true, code: true } },
-        category: { select: { id: true, name: true, code: true } },
+        category: { select: { id: true, name: true, code: true, stockGroup:true } },
         variants: {
           where: { deletedAt: null },
           include: {
@@ -79,25 +80,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
     const session = await requirePermission(request, "catalog", "manage");
     const { id } = await params;
 
-    const existing = await prisma.product.findFirst({ where: { id, deletedAt: null } });
-    if (!existing) throw new NotFoundError("Produto");
-
-    const deletedAt = new Date();
-    await prisma.$transaction([
-      prisma.productVariant.updateMany({
-        where: { productId: id, deletedAt: null },
-        data: { deletedAt },
-      }),
-      prisma.product.update({ where: { id }, data: { deletedAt } }),
-    ]);
-
-    await createAuditLog(
-      { session, ipAddress: getClientIp(request) },
-      "DELETE",
-      "Product",
-      id,
-    );
-
+    await archiveCatalog([id], "product", session, getClientIp(request));
     return NextResponse.json({ message: "Produto removido com sucesso." });
   } catch (error) {
     return handleApiError(error);

@@ -22,7 +22,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const rows = suppliers.map((s) => {
       const orders = s.purchaseOrders;
-      const totalSpent = orders.reduce((sum, o) => sum + Number(o.totalAmount), 0);
+      const committed = orders.filter(o => ["APPROVED", "SENT_TO_SUPPLIER", "PARTIALLY_RECEIVED", "RECEIVED"].includes(o.status));
+      const committedAmount = committed.reduce((sum, o) => sum + Number(o.totalAmount), 0);
       const completed = orders.filter((o) => o.status === "RECEIVED" || o.status === "PARTIALLY_RECEIVED").length;
       const pending = orders.filter((o) => o.status === "DRAFT" || o.status === "PENDING_APPROVAL" || o.status === "APPROVED" || o.status === "SENT_TO_SUPPLIER").length;
       const cancelled = orders.filter((o) => o.status === "CANCELLED").length;
@@ -45,8 +46,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         completedOrders: completed,
         pendingOrders: pending,
         cancelledOrders: cancelled,
-        totalSpent,
-        avgOrderValue: orders.length > 0 ? totalSpent / orders.length : 0,
+        committedAmount,
+        totalSpent: committedAmount, // Alias para consumidores do contrato anterior.
+        avgOrderValue: committed.length > 0 ? committedAmount / committed.length : 0,
         isActive: s.isActive,
       };
     });
@@ -54,7 +56,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const summary = {
       total: rows.length,
       active: rows.filter((r) => r.isActive).length,
-      totalSpent: rows.reduce((s, r) => s + r.totalSpent, 0),
+      committedAmount: rows.reduce((s, r) => s + r.committedAmount, 0),
+      totalSpent: rows.reduce((s, r) => s + r.committedAmount, 0),
       totalOrders: rows.reduce((s, r) => s + r.ordersCount, 0),
       avgQuality: rows.length > 0 ? rows.reduce((s, r) => s + r.qualityScore, 0) / rows.length : 0,
       avgDelivery: rows.length > 0 ? rows.reduce((s, r) => s + r.deliveryScore, 0) / rows.length : 0,

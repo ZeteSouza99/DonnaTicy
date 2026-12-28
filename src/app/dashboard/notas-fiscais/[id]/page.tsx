@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, use } from "react";
+import {ReceivedInvoiceActions} from "@/components/imports/received-invoice-actions";
 import Link from "next/link";
 import { ArrowLeft, FileText } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -93,6 +94,7 @@ export default function InvoiceDetailPage({
 
   return (
     <div className="space-y-6">
+      <ReceivedInvoiceActions invoice={invoice}/>
       <div className="flex items-center justify-between">
         <Link
           href="/dashboard/notas-fiscais"

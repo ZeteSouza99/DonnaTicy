@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { clientFetch } from "@/lib/client-fetch";
+import { useState } from "react";
+import { useApiQuery } from "@/hooks/use-api-query";
+import { Pagination } from "@/components/ui/pagination";
+import { ErrorMessage } from "@/components/ui/feedback";
 import { ReportShell, KpiBox } from "@/components/reports/report-shell";
 import { formatBRL, formatNumber, formatDate } from "@/lib/format";
 import { Loader2 } from "lucide-react";
@@ -10,9 +12,9 @@ interface Row {
   id: string;
   code: string;
   name: string;
-  email: string | null;
-  phone: string | null;
-  cpf: string | null;
+  email?: string | null;
+  phone?: string | null;
+  cpf?: string | null;
   tier: string;
   lifetimeValue: number;
   totalOrders: number;
@@ -57,24 +59,26 @@ const RISK_COLOR: Record<string, string> = {
 };
 
 export default function CustomersReportPage(): React.ReactNode {
-  const [data, setData] = useState<Resp | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    clientFetch<Resp>("/api/reports/customers")
-      .then(setData)
-      .finally(() => setLoading(false));
-  }, []);
+  const [page, setPage] = useState(1);
+  const [full, setFull] = useState(false);
+  const { data, loading, error, refresh } = useApiQuery<Resp>(
+    full ? "/api/reports/customers" : `/api/reports/customers?page=${page}&limit=50`,
+  );
 
   if (loading) return <div className="flex items-center justify-center py-12"><Loader2 className="animate-spin" /></div>;
-  if (!data) return <div>Erro ao carregar dados.</div>;
+  if (error || !data) return <ErrorMessage message={error ?? "Erro ao carregar dados."} onRetry={refresh} />;
+  const complete = data.rows.length === data.summary.total;
 
   return (
     <ReportShell
       title="Análise de Clientes"
       description="LTV, ticket médio, tier, churn risk e recência"
       exportFilename="clientes"
-      exportRows={data.rows as unknown as Record<string, unknown>[]}
+      printable={complete}
+      exportRows={complete ? data.rows as unknown as Record<string, unknown>[] : undefined}
+      toolbar={data.summary.total > 50 && <button type="button" className="btn-secondary" onClick={() => setFull(!full)}>
+        {full ? "Voltar à paginação" : "Carregar relatório completo para exportar"}
+      </button>}
     >
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-6">
         <KpiBox label="Clientes" value={formatNumber(data.summary.total)} hint={`${data.summary.active} ativos`} />
@@ -152,6 +156,7 @@ export default function CustomersReportPage(): React.ReactNode {
           </tbody>
         </table>
       </div>
+      {!full && <Pagination page={page} totalPages={Math.ceil(data.summary.total / 50)} onPageChange={setPage} />}
     </ReportShell>
   );
 }

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { hashPassword, signToken } from "@/lib/auth";
 import { integrationDatabaseUrl } from "./database";
+import { currentCashDay } from "@/services/cash-register";
 
 let passwordHash: string | undefined;
 
@@ -17,11 +18,11 @@ export async function resetDatabase(): Promise<void> {
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map(({ tablename }) => `"public"."${tablename}"`).join(", ")} RESTART IDENTITY CASCADE`);
 }
 
-export async function createFixture() {
+export async function createFixture({ openCash = true } = {}) {
   passwordHash ??= await hashPassword("Integration-only-123");
-  const location = await prisma.location.create({ data: { name: "Loja Teste", code: "TEST", type: "STORE" } });
+  const location = await prisma.location.findFirst({where:{type:"STORE",isActive:true,deletedAt:null}}) ?? await prisma.location.create({ data: { name: "Loja Teste", code: "TEST", type: "STORE" } });
   const user = await prisma.user.create({
-    data: { email: "operator@example.test", name: "Operador Teste", passwordHash, role: "SUPER_ADMIN", locationId: location.id },
+    data: { email: "operator@example.test", name: "Operador Teste", passwordHash, role: "SUPER_ADMIN", primaryAdmin: true, locationId: location.id },
   });
   const customer = await prisma.customer.create({ data: { code: "CLI-TEST", fullName: "Cliente Teste", phone: "11999999001" } });
   const collection = await prisma.collection.create({ data: { code: "TEST", name: "Teste", season: "Teste", year: 2026 } });
@@ -40,6 +41,7 @@ export async function createFixture() {
   });
   await prisma.stockPosition.create({ data: { variantId: variant.id, locationId: location.id, quantity: 10 } });
   const token = await signToken({ sub: user.id, email: user.email, role: user.role, locationId: location.id, tokenVersion: user.tokenVersion });
+  if (openCash) await prisma.cashOpening.create({ data: { day: currentCashDay(), locationId: location.id, actorId: user.id, amount: 0 } });
   return { location, user, customer, variant, product, token };
 }
 

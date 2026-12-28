@@ -43,13 +43,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const input = createInventoryCountSchema.parse(body);
 
     const location = await prisma.location.findFirst({
-      where: { id: input.locationId, deletedAt: null },
+      where: { id: input.locationId, deletedAt: null, isActive:true, type:"STORE" },
     });
     if (!location) throw new NotFoundError("Local");
 
     const stockPositions = await prisma.stockPosition.findMany({
-      where: { locationId: input.locationId },
-      select: { variantId: true, quantity: true },
+      where: { locationId: input.locationId,variant:{deletedAt:null,isActive:true,product:{deletedAt:null,isActive:true}} },
+      select: { variantId: true, quantity: true,updatedAt:true },
     });
 
     const inventoryCount = await prisma.$transaction(async (tx) => {
@@ -58,6 +58,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           locationId: input.locationId,
           startedAt: new Date(),
           totalItems: stockPositions.length,
+          completedAt: stockPositions.length === 0 ? new Date() : null,
         },
       });
 
@@ -66,7 +67,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           data: stockPositions.map((sp) => ({
             inventoryCountId: count.id,
             variantId: sp.variantId,
-            expectedQty: sp.quantity,
+            expectedQty: sp.quantity,positionVersion:sp.updatedAt,
           })),
         });
       }

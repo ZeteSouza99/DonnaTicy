@@ -1,6 +1,6 @@
 const iconv = require('iconv-lite')
 const { clean, code128Bits } = require('./receipt-layout')
-const { ean13Bits } = require('./label-layout')
+const { ean13Bits, ean8Bits } = require('./label-layout')
 
 const CMD = {
   INIT: Buffer.from([0x1B, 0x40]),
@@ -95,6 +95,12 @@ class EscPosBuilder {
     if (!ean13Bits(value)) return this
     return this.push(Buffer.from([0x1d, 0x48, 2, 0x1d, 0x66, 0, 0x1d, 0x68, 80, 0x1d, 0x77, 3, 0x1d, 0x6b, 67, 12]))
       .push(Buffer.from(value.slice(0, 12), 'ascii')).newline()
+  }
+
+  barcodeEan8(value) {
+    if (!ean8Bits(value)) return this
+    return this.push(Buffer.from([0x1d, 0x48, 2, 0x1d, 0x66, 0, 0x1d, 0x68, 80, 0x1d, 0x77, 3, 0x1d, 0x6b, 68, 7]))
+      .push(Buffer.from(value.slice(0, 7), 'ascii')).newline()
   }
 
   centerLine(str) {

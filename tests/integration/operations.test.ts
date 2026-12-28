@@ -62,7 +62,7 @@ describe("operações consistentes",()=>{
  });
  it("estoque mínimo usa disponível e respeita o local",async()=>{
   await prisma.stockPosition.updateMany({data:{quantity:10,reservedQty:9,minStock:2}});
-  const other=await prisma.location.create({data:{code:"OTHER",name:"Outra loja",type:"STORE"}});
+  const other=await prisma.location.create({data:{code:"OTHER",name:"Outra loja",type:"STORE",isActive:false}});
   const first=await stockList(request("GET",`/api/inventory/stock?belowMin=true&locationId=${fixture.location.id}`,fixture.token));expect((await first.json()).total).toBe(1);
   const second=await stockList(request("GET",`/api/inventory/stock?belowMin=true&locationId=${other.id}`,fixture.token));expect((await second.json()).total).toBe(0);
  });
@@ -89,7 +89,12 @@ describe("operações consistentes",()=>{
   const summary={invoicesProcessed:0,invoicesCreated:0,invoicesUpdated:0,productsCreated:0,productsUpdated:0,variantsCreated:0,variantsUpdated:0,stockEntered:0,totalUnits:0,errors:[]};
   const job=await prisma.importJob.create({data:{userId:fixture.user.id,fileName:"Teste.xlsx",fileHash:"test",dryRun:false,rows:[row],total:1,summary,parseErrors:[]}});
   expect((await advanceImportJob(job.id,fixture.user.id)).status).toBe("FAILED");expect(await prisma.invoice.count()).toBe(0);
-  await prisma.location.update({where:{id:fixture.location.id},data:{code:"MATRIZ"}});await prisma.collection.updateMany({data:{code:"DEFAULT"}});await prisma.line.updateMany({data:{code:"DEFAULT"}});
+  await prisma.collection.updateMany({data:{code:"DEFAULT"}});await prisma.line.updateMany({data:{code:"DEFAULT"}});
+  await prisma.importJob.update({where:{id:job.id},data:{rows:[{...row,invoiceTotal:0}]}});
+  expect((await advanceImportJob(job.id,fixture.user.id,true)).status).toBe("FAILED");
+  expect(await prisma.invoice.count()).toBe(0);
+  expect(await prisma.stockMovement.count()).toBe(0);
+  await prisma.importJob.update({where:{id:job.id},data:{rows:[row]}});
   const done=await advanceImportJob(job.id,fixture.user.id,true);expect(done.status,done.error ?? "").toBe("COMPLETED");expect(done.processed).toBe(1);
   await advanceImportJob(job.id,fixture.user.id,true);expect(await prisma.invoiceItem.count()).toBe(1);expect(await prisma.stockMovement.count()).toBe(1);
  });

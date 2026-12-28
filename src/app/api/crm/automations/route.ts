@@ -43,6 +43,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await requirePermission(request, "crm", "write");
     const body = await request.json();
+    if(body.preset==="post-sale"){
+      const rule=await prisma.automationTrigger.upsert({where:{id:"store-post-sale-consented"},update:{},create:{
+        id:"store-post-sale-consented",name:"Pós-venda com consentimento",conditionType:"POST_DELIVERY",conditionConfig:{days:3,requireContactConsent:true},
+        actionType:"CREATE_TASK",actionConfig:{title:"Conferir entrega e acompanhar cliente pelo canal autorizado"},channels:[],isActive:false,throttleDays:30}});
+      await createAuditLog({session,ipAddress:getClientIp(request)},"PREPARE","AutomationTrigger",rule.id,{preset:"post-sale"});return NextResponse.json(rule);
+    }
     const input = createAutomationTriggerSchema.parse(body);
 
     if (input.isActive !== false && !executableAutomationSchema.safeParse(input).success) throw new ValidationError("Esta regra não possui executor configurado. Salve como inativa ou escolha uma ação interna compatível.");

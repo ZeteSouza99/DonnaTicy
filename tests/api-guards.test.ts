@@ -4,8 +4,12 @@ import { join, relative } from "node:path";
 
 const API_DIR = join(process.cwd(), "src/app/api");
 // Sem sessão por definição.
-const PUBLIC_ROUTES = new Set(["auth/login", "auth/logout", "health", "maintenance"]);
-// Só exigem estar logado, qualquer papel.
+const PUBLIC_ROUTES = new Set(["auth/login", "auth/logout", "health", "maintenance",
+  // Loja online: a compradora não tem conta; o pedido dela é aberto pelo código secreto do link.
+  "loja/pedidos", "loja/pedidos/[token]/pix", "loja/sacola", "loja/fotos/[id]"]);
+// Computador da impressora: credencial própria, sem sessão.
+const PRINT_AGENT_ROUTES = new Set(["print-agent/next", "print-agent/[id]"]);
+// A sessão já precisa pertencer ao administrador principal.
 const AUTH_ONLY_ROUTES = new Set(["auth/me", "auth/change-password", "auth/mfa", "search"]);
 
 function routeFiles(dir: string): string[] {
@@ -35,6 +39,7 @@ describe("guardas das rotas de API", () => {
 
       const guard = AUTH_ONLY_ROUTES.has(route)
         ? /await requireAuth\(request\)/
+        : PRINT_AGENT_ROUTES.has(route) ? /requirePrintAgent\(request\)/
         : /await requirePermission\(request,\s*"\w+",\s*"(read|write|manage)"\)/;
       for (const handler of handlers) {
         const name = handler.slice(0, handler.indexOf("("));

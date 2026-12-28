@@ -14,6 +14,7 @@ interface Row {
   sku: string;
   productCode: string;
   productName: string;
+  archived: boolean;
   collection: string;
   category: string;
   color: string;
@@ -147,7 +148,7 @@ export default function InventoryReportPage(): React.ReactNode {
               <tr key={r.positionId} className={r.belowMin ? "bg-red-50" : r.belowSafety ? "bg-amber-50" : ""}>
                 <td className="px-3 py-2 text-xs">{r.locationCode}</td>
                 <td className="px-3 py-2 font-mono text-xs">{r.sku}</td>
-                <td className="px-3 py-2"><div className="font-medium">{r.productName}</div><div className="text-xs text-gray-500">{r.collection} · {r.category}</div></td>
+                <td className="px-3 py-2"><div className="font-medium">{r.productName}{r.archived && " (arquivado)"}</div><div className="text-xs text-gray-500">{r.collection} · {r.category}</div></td>
                 <td className="px-3 py-2 text-xs"><span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-full border" style={{ background: r.colorHex }} />{r.color}</span> · {r.size}</td>
                 <td className="px-3 py-2 text-right font-medium">{formatNumber(r.quantity)}</td>
                 <td className="px-3 py-2 text-right">{formatNumber(r.reserved)}</td>

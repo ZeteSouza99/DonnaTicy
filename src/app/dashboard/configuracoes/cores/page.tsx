@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Trash2, Pencil, Save, X, Loader2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -45,7 +46,6 @@ function ColorDot({ hex }: { hex: string }): React.ReactNode {
 export default function CoresPage(): React.ReactNode {
   const router = useRouter();
   const [colors, setColors] = useState<ColorsResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
@@ -56,20 +56,18 @@ export default function CoresPage(): React.ReactNode {
   const [editForm, setEditForm] = useState<FormData>(INITIAL_FORM);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const fetchColors = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await clientFetch<ColorsResponse>("/api/catalog/colors?limit=200");
+      const data = await clientFetch<ColorsResponse>("/api/catalog/colors?limit=200", { signal });
+      setError(null);
       setColors(data);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar cores.");
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchColors(); }, [fetchColors]);
+  const { loading: isLoading, refresh: fetchColors } = useRemoteLoad(loadRemote);
 
   async function handleCreate(e: React.FormEvent): Promise<void> {
     e.preventDefault();

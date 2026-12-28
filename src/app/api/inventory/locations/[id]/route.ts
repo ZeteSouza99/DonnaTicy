@@ -53,26 +53,3 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
     return handleApiError(error);
   }
 }
-
-export async function DELETE(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
-  try {
-    const session = await requirePermission(request, "inventory", "manage");
-    const { id } = await params;
-
-    const existing = await prisma.location.findFirst({ where: { id, deletedAt: null } });
-    if (!existing) throw new NotFoundError("Local");
-
-    await prisma.location.update({ where: { id }, data: { deletedAt: new Date() } });
-
-    await createAuditLog(
-      { session, ipAddress: getClientIp(request) },
-      "DELETE",
-      "Location",
-      id,
-    );
-
-    return NextResponse.json({ message: "Local removido com sucesso." });
-  } catch (error) {
-    return handleApiError(error);
-  }
-}

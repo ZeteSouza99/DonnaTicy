@@ -25,43 +25,6 @@ export const loginSchema = z.object({
   code: mfaCodeSchema.optional(),
 });
 
-export const createUserSchema = z.object({
-  email: emailSchema,
-  password: strongPasswordSchema,
-  name: z.string().min(2, "Nome deve ter no mínimo 2 caracteres."),
-  role: z.enum([
-    "SUPER_ADMIN",
-    "STORE_MANAGER",
-    "SELLER",
-    "BUYER",
-    "WAREHOUSE_OP",
-    "FINANCE",
-    "MARKETING",
-    "ECOM_ADMIN",
-    "VIEWER",
-  ]),
-  locationId: z.string().optional(),
-});
-
-export const updateUserSchema = z.object({
-  name: z.string().min(2, "Nome deve ter no mínimo 2 caracteres.").optional(),
-  role: z.enum([
-    "SUPER_ADMIN",
-    "STORE_MANAGER",
-    "SELLER",
-    "BUYER",
-    "WAREHOUSE_OP",
-    "FINANCE",
-    "MARKETING",
-    "ECOM_ADMIN",
-    "VIEWER",
-  ]).optional(),
-  locationId: z.string().optional(),
-  isActive: z.boolean().optional(),
-  /** Remove o 2FA de quem perdeu o aparelho autenticador. */
-  resetMfa: z.literal(true).optional(),
-});
-
 export const mfaActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("setup") }),
   z.object({ action: z.literal("enable"), code: mfaCodeSchema }),
@@ -78,5 +41,4 @@ export const changePasswordSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
-export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

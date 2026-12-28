@@ -1,12 +1,15 @@
 import { z } from "@/lib/zod";
+import { isFactoryEan, factoryEanError } from "@/lib/barcode";
 
 const text = z.string().trim().min(1).max(200);
 const money = z.number().finite().nonnegative().max(99_999_999);
+const receiptLotSchema=z.object({code:z.string().trim().min(1).max(80),expiresOn:z.iso.date(),quantity:z.number().int().positive().max(100000)});
+export type ReceiptLot=z.infer<typeof receiptLotSchema>;
 export const invoiceLineSchema = z.object({
   line: z.number().int().positive(), code: text, description: text,
   ncm: z.string().max(8).default(""), unit: z.string().trim().min(1).max(10),
   quantity: z.number().finite().positive().max(100000), unitPrice: money, total: money,
-  barcode: z.string().max(14).default(""),
+  barcode: z.string().max(14).default(""), lots:z.array(receiptLotSchema).max(200).optional(),
 });
 export const invoiceDocumentSchema = z.object({
   source: z.enum(["xml", "pdf", "ocr"]), fileName: text,
@@ -16,16 +19,39 @@ export const invoiceDocumentSchema = z.object({
   supplierDocument: z.string().regex(/^\d{14}$/),
   issueDate: z.iso.date(), productsTotal: money, freight: money,
   discount: money, invoiceTotal: money,
+  installments:z.array(z.object({due:z.iso.date(),amount:money})).max(120).optional(),
   items: z.array(invoiceLineSchema).min(1).max(200),
 });
 export type InvoiceDocument = z.infer<typeof invoiceDocumentSchema>;
 export type InvoiceLine = z.infer<typeof invoiceLineSchema>;
+
+function isTeaBox(item: InvoiceLine) {
+  return item.unit.toUpperCase().replace(/\.$/, "") === "CX" && /^CH[AÁ](?:\s|$)/i.test(item.description);
+}
+
+/** View used for stock, pricing and sale. The draft keeps the supplier's original packaging. */
+const packSchema = z.object({factor:z.number().int().min(1).max(100000),unit:z.string().trim().min(1).max(10)});
+export type SalePack = z.infer<typeof packSchema>;
+export function suggestedFactoryEan(item: InvoiceLine, pack?: SalePack): string {
+  return (pack ?? defaultPack(item)).factor === 1 && isFactoryEan(item.barcode) ? item.barcode : "";
+}
+export function defaultPack(item: InvoiceLine): SalePack {
+  if (/^UN\.?$/i.test(item.unit) && /^ENERG[EÉ]TICO XPLOD DISPLAY COM 24 FLACONETES$/i.test(item.description)) return {factor:24,unit:"FLACONETE"};
+  return {factor:1,unit:item.unit};
+}
+export function saleUnitLine(item: InvoiceLine, pack?: SalePack): InvoiceLine {
+  const standard = defaultPack(item);
+  const {factor,unit} = pack ?? standard;
+  if (factor === 1 && unit === item.unit) return item;
+  return {...item, quantity:item.quantity * factor, unitPrice:item.unitPrice / factor,
+    description:standard.factor===24 && factor===24 ? "ENERGÉTICO XPLOD FLACONETE" : item.description,
+    unit:pack ? unit : "UN", barcode:factor===1 ? item.barcode : ""};
+}
 export const receiptAllocationSchema = z.object({
+  lots:z.array(receiptLotSchema).max(200).optional(),
   quantity: z.number().int().positive().max(100000),
   variantId: z.string().min(1).max(100).optional(),
   color: z.string().trim().max(60).default(""), size: z.string().trim().max(10).default(""),
-}).superRefine((value, ctx) => {
-  if (!value.variantId && (!value.color || !value.size)) ctx.addIssue({ code: "custom", message: "Informe cor e tamanho ou escolha uma variante cadastrada." });
 });
 export const receiptReviewSchema = z.object({
   locationId: text, collectionId: text, lineId: text,
@@ -33,6 +59,7 @@ export const receiptReviewSchema = z.object({
   items: z.array(z.object({
     line: z.number().int().positive(), categoryId: z.string().max(100).default(""),
     code: text.optional(), description: text.optional(),
+    verifiedUnitEan: z.string().regex(/^(?:\d{8}|\d{13})$/).optional(), simple: z.boolean().optional(), factoryEan:z.string().trim().max(13).optional(), pack: packSchema.optional(), packageConfirmed: z.boolean().optional(),
     salePrice: money, allocations: z.array(receiptAllocationSchema).min(1).max(100),
   })).min(1).max(200),
 });
@@ -43,7 +70,9 @@ const receiptDraftSchema = receiptReviewSchema.extend({
   items: z.array(z.object({
     line: z.number().int().positive(), categoryId: z.string().max(100).default(""), salePrice: money,
     code: z.string().trim().max(200).optional(), description: z.string().trim().max(200).optional(),
+    verifiedUnitEan: z.string().regex(/^(?:\d{8}|\d{13})$/).optional(), simple: z.boolean().optional(), factoryEan:z.string().trim().max(13).optional(), pack: packSchema.optional(), packageConfirmed: z.boolean().optional(),
     allocations: z.array(z.object({
+      lots:z.array(z.object({code:z.string().max(80),expiresOn:z.union([z.literal(""),z.iso.date()]),quantity:z.number().int().min(0).max(100000)})).max(200).optional(),
       quantity: z.number().int().nonnegative().max(100000), variantId: z.string().min(1).max(100).optional(),
       color: z.string().trim().max(60).default(""), size: z.string().trim().max(10).default(""),
     })).min(1).max(100),
@@ -74,7 +103,6 @@ export function validateInvoiceDocument(input: unknown): InvoiceDocument {
   if (lines.size !== doc.items.length || doc.items.some((i, index) => i.line !== index + 1)) throw new Error("A sequência de itens está incompleta ou repetida. Envie todas as páginas ou o XML.");
   for (const item of doc.items) {
     if (!Number.isInteger(item.quantity)) throw new Error(`Item ${item.line}: quantidade fracionada. Esta entrada aceita somente peças inteiras.`);
-    if (!["UN", "UND", "UNID", "UNIDADE", "PC", "PÇ", "PECA", "PEÇA"].includes(item.unit.toUpperCase().replace(/\.$/, ""))) throw new Error(`Item ${item.line}: unidade ${item.unit} exige conversão para peças. Utilize uma entrada com conversão conferida.`);
     if (Math.abs(Math.round(item.quantity * item.unitPrice * 100) - Math.round(item.total * 100)) > 1) throw new Error(`Item ${item.line}: quantidade e custo não fecham com o total. Confira o documento.`);
   }
   const total = doc.items.reduce((sum, item) => sum + Math.round(item.total * 100), 0);
@@ -83,13 +111,35 @@ export function validateInvoiceDocument(input: unknown): InvoiceDocument {
   return doc;
 }
 
+function validateLotDistribution(original:InvoiceLine,sale:InvoiceLine,allocations:{quantity:number;lots?:ReceiptLot[]}[]){
+  const assigned=new Map<string,number>(),expected=new Map<string,number>();
+  const key=(l:ReceiptLot)=>JSON.stringify([l.code,l.expiresOn]);
+  for(const a of allocations){
+    if(a.lots?.length && a.lots.reduce((s,l)=>s+l.quantity,0)!==a.quantity)throw new Error(`Item ${original.line}: confira a quantidade distribuída por lote.`);
+    for(const lot of a.lots??[])assigned.set(key(lot),(assigned.get(key(lot))??0)+lot.quantity);
+  }
+  for(const lot of original.lots??[])expected.set(key(lot),(expected.get(key(lot))??0)+lot.quantity*(sale.quantity/original.quantity));
+  if(expected.size && (assigned.size!==expected.size || [...expected].some(([k,q])=>assigned.get(k)!==q)))throw new Error(`Item ${original.line}: distribua os lotes informados no XML conforme as unidades recebidas.`);
+}
 export function validateReceiptReview(doc: InvoiceDocument, input: unknown): ReceiptReview {
   const review = receiptReviewSchema.parse(input);
   const codes = new Map<string,string>();
   if (review.items.length !== doc.items.length || new Set(review.items.map(i => i.line)).size !== doc.items.length) throw new Error("Confira todos os itens da nota, sem repetir linhas.");
-  for (const item of doc.items) {
-    const checked = review.items.find(i => i.line === item.line);
-    if (!checked || checked.allocations.reduce((sum, a) => sum + a.quantity, 0) !== item.quantity) throw new Error(`Item ${item.line}: a distribuição por cor e tamanho deve somar ${item.quantity} peças.`);
+  for (const original of doc.items) {
+    const checked = review.items.find(i => i.line === original.line);
+    if (!checked) throw new Error(`Confira o item ${original.line} da nota.`);
+    if (checked.simple && (checked.allocations.length !== 1 || checked.allocations.some(a=>a.color || a.size))) throw new Error(`Item ${original.line}: produto simples usa um único SKU sem grade.`);
+    if (!checked.simple && checked.allocations.some(a=>!a.variantId && (!a.color || !a.size))) throw new Error(`Item ${original.line}: informe cor e tamanho ou escolha uma variante cadastrada.`);
+    if (checked.pack && !checked.simple) throw new Error("A conversão de embalagem requer um produto simples.");
+    if (!checked.pack && !isTeaBox(original) && !["UN", "UND", "UNID", "UNIDADE", "PC", "PÇ", "PECA", "PEÇA"].includes(original.unit.toUpperCase().replace(/\.$/, ""))) throw new Error(`Item ${original.line}: confira a conversão da embalagem.`);
+    const item = saleUnitLine(original,checked.pack);
+    if (checked.simple) {
+      const ean = checked.factoryEan ?? suggestedFactoryEan(original,checked.pack);
+      if ((ean || !checked.allocations[0].variantId) && !isFactoryEan(ean)) throw new Error(`Item ${item.line}: ${factoryEanError}`);
+      if (ean && item.quantity !== original.quantity && ean === original.barcode && checked.verifiedUnitEan !== ean) throw new Error(`Item ${item.line}: confirme que o mesmo EAN está impresso na unidade vendida avulsa.`);
+    }
+    validateLotDistribution(original,item,checked.allocations);
+    if (checked.allocations.reduce((sum, a) => sum + a.quantity, 0) !== item.quantity) throw new Error(`Item ${item.line}: a quantidade distribuída deve somar ${item.quantity} unidades.`);
     if (checked.allocations.some(a => !a.variantId) && (!checked.categoryId || checked.salePrice <= 0)) throw new Error(`Item ${item.line}: informe categoria e preço de venda para criar o produto.`);
     if (checked.allocations.some(a=>!a.variantId)) {
       const code=(checked.code??item.code).toUpperCase(), description=(checked.description??item.description).toUpperCase();

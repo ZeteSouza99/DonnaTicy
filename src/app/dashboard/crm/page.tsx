@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { Star, Gift, TrendingUp } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
 import { LoadingSpinner, EmptyState, ErrorMessage } from "@/components/ui/feedback";
@@ -32,23 +33,20 @@ const TIER_COLORS: Record<string, string> = {
 
 export default function CrmPage(): React.ReactNode {
   const [transactions, setTransactions] = useState<LoyaltyResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await clientFetch<LoyaltyResponse>("/api/crm/loyalty?limit=50");
+      const data = await clientFetch<LoyaltyResponse>("/api/crm/loyalty?limit=50", { signal });
+      setError(null);
       setTransactions(data);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar CRM.");
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const { loading: isLoading, refresh: fetchData } = useRemoteLoad(loadRemote);
 
   const columns = [
     { key: "customer", label: "Cliente", render: (t: LoyaltyTransaction) => t.customer.fullName },

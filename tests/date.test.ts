@@ -23,3 +23,11 @@ describe("startOfMonthInZone", () => {
     expect(startOfMonthInZone(new Date("2026-03-20T12:00:00Z"), "America/New_York").toISOString()).toBe("2026-03-01T05:00:00.000Z");
   });
 });
+
+it("mantém a venda no último dia comercial e o vencimento em dia até a meia-noite da loja", async () => {
+  const {storeDay,displayStoreDay}=await import("@/lib/date");
+  const zone="America/Manaus", at="2026-12-01T00:27:03Z";
+  expect(displayStoreDay(at,zone)).toBe("30/11/2026");
+  expect(storeDay("2026-11-30T12:00:00Z",zone)<storeDay(at,zone)).toBe(false);
+  expect(storeDay("2026-11-30",zone)<storeDay("2026-12-01T04:00:00Z",zone)).toBe(true);
+});

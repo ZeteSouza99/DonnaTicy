@@ -145,6 +145,9 @@ export async function loadSessionUser(session: JwtPayload) {
       where: { id: session.sub },
       select: {
         name: true,
+        role: true,
+        primaryAdmin: true,
+        locationId: true,
         location: { select: { name: true } },
         isActive: true,
         deletedAt: true,
@@ -156,7 +159,7 @@ export async function loadSessionUser(session: JwtPayload) {
     session.jti ? prisma.revokedToken.findUnique({ where: { jti: session.jti }, select: { jti: true } }) : null,
   ]);
 
-  if (!user || !user.isActive || user.deletedAt !== null) {
+  if (!user || !user.primaryAdmin || user.role !== "SUPER_ADMIN" || session.role !== user.role || !user.isActive || user.deletedAt !== null) {
     throw new UnauthorizedError("Sessão inválida. Faça login novamente.");
   }
   if ((session.tokenVersion ?? 0) !== user.tokenVersion || revoked) {
@@ -172,7 +175,7 @@ export async function requireAuth(request: NextRequest): Promise<JwtPayload> {
   if (user.mustChangePassword && !PASSWORD_CHANGE_PATHS.includes(request.nextUrl.pathname)) {
     throw new PasswordChangeRequiredError();
   }
-  return session;
+  return { ...session, role: user.role, locationId: user.locationId };
 }
 
 /**

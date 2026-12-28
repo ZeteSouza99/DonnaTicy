@@ -17,6 +17,7 @@ $payload = Join-Path $stage 'DonnaTicy-Impressao'
 $files = @(
     'server.js','escpos.js','receipt-builder.js','receipt-layout.js','receipt-layout.d.ts',
     'label-builder.js','label-layout.js','label-layout.d.ts',
+    'order-ticket.js','order-ticket.d.ts','online-queue.js',
     'raw-printer.ps1','win-print.js','package.json','package-lock.json',
     'windows-common.ps1','setup.ps1','manage.ps1','LEIA-ME.md',
     'INSTALAR.cmd','INICIAR.cmd','REINICIAR.cmd','PARAR.cmd','DIAGNOSTICO.cmd','DESINSTALAR.cmd'
@@ -35,7 +36,7 @@ Copy-Item -LiteralPath $NodeLicense -Destination (Join-Path $payload 'runtime\LI
 $node = Join-Path $payload 'runtime\node.exe'
 $nodeVersion = (& $node --version).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Falha no runtime empacotado.' }
-& $node -e 'require(process.argv[1]); require(process.argv[2]); require(process.argv[3]); require(process.argv[4]);' (Join-Path $payload 'node_modules\express') (Join-Path $payload 'node_modules\cors') (Join-Path $payload 'node_modules\iconv-lite') (Join-Path $payload 'node_modules\sharp')
+& $node -e 'require(process.argv[1]); require(process.argv[2]); require(process.argv[3]); require(process.argv[4]); require(process.argv[5]);' (Join-Path $payload 'node_modules\express') (Join-Path $payload 'node_modules\cors') (Join-Path $payload 'node_modules\iconv-lite') (Join-Path $payload 'node_modules\sharp') (Join-Path $payload 'node_modules\qrcode-generator')
 if ($LASTEXITCODE -ne 0) { throw 'Dependencias incompletas.' }
 $package = Read-PrintJson (Join-Path $payload 'package.json')
 $entries = @(Get-ChildItem -LiteralPath $payload -Recurse -File -Force | ForEach-Object {

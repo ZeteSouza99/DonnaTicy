@@ -10,6 +10,10 @@ VERCEL_ENV.txt
 *.pfx
 *.dump
 *.bak
+/.db-backup/
+/docs/import-template/
+/.next-preview/
+/scripts/tmp-*.mjs
 
 # Serviço local de impressão (roda no PC da loja, não na Vercel).
 print-service/*
@@ -18,6 +22,7 @@ print-service/*
 !print-service/receipt-layout.d.ts
 !print-service/label-layout.js
 !print-service/label-layout.d.ts
+!print-service/order-ticket.d.ts
 
 # Dependências, caches e logs são recriados no ambiente de build.
 node_modules

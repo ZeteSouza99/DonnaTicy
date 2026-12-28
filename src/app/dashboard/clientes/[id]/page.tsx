@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { ArrowLeft, Save, Trash2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -38,7 +39,6 @@ export default function ClienteDetalhePage(): React.ReactNode {
   const id = params.id as string;
 
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,11 +51,10 @@ export default function ClienteDetalhePage(): React.ReactNode {
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
   const [emailOptIn, setEmailOptIn] = useState(false);
 
-  const fetchCustomer = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await clientFetch<Customer>(`/api/customers/${id}`);
+      const data = await clientFetch<Customer>(`/api/customers/${id}`, { signal });
+      setError(null);
       setCustomer(data);
       setFullName(data.fullName);
       setEmail(data.email ?? "");
@@ -66,13 +65,12 @@ export default function ClienteDetalhePage(): React.ReactNode {
       setWhatsappOptIn(data.whatsappOptIn);
       setEmailOptIn(data.emailOptIn);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar cliente.");
-    } finally {
-      setIsLoading(false);
     }
   }, [id]);
 
-  useEffect(() => { fetchCustomer(); }, [fetchCustomer]);
+  const { loading: isLoading, refresh: fetchCustomer } = useRemoteLoad(loadRemote);
 
   async function handleSave(e: React.FormEvent): Promise<void> {
     e.preventDefault();

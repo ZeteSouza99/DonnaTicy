@@ -20,3 +20,12 @@ describe("planilha de importação (SheetJS)", () => {
     expect(result.errors[0].message).toMatch(/Cabeçalho ausente/);
   });
 });
+
+it("confere o cabeçalho do modelo e recusa total zerado com peças de valor positivo", () => {
+  const buffer=generateTemplateBuffer(), result=parseSpreadsheet(buffer);
+  expect(result.errors).toEqual([]);
+  expect(result.rows[0].invoiceTotal).toBe(60);
+  const book=XLSX.read(buffer), sheet=book.Sheets[book.SheetNames[0]];
+  sheet["F2"].v=0;
+  expect(parseSpreadsheet(XLSX.write(book,{type:"buffer",bookType:"xlsx"})).errors[0].message).toMatch(/totais/);
+});

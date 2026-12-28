@@ -54,12 +54,11 @@ describe("movimentação manual de estoque", () => {
     expect(await prisma.auditLog.count({ where: { entity: "StockMovement", action: "CREATE" } })).toBe(1);
   });
 
-  it("transfere entre locais e cria a posição de destino", async () => {
-    const warehouse = await prisma.location.create({ data: { name: "Depósito Teste", code: "DEP", type: "WAREHOUSE" } });
+  it("recusa transferência para depósito histórico", async () => {
+    const warehouse = await prisma.location.create({ data: { name: "Depósito Teste", code: "DEP", type: "WAREHOUSE", isActive:false } });
     const response = await move({ fromLocationId: fixture.location.id, toLocationId: warehouse.id, quantity: 4, reason: "TRANSFER" });
-    expect(response.status).toBe(201);
-    expect(await position()).toMatchObject({ quantity: 6 });
-    expect(await position(fixture.variant.id, warehouse.id)).toMatchObject({ quantity: 4, reservedQty: 0 });
+    expect(response.status).toBe(400);
+    expect(await position()).toMatchObject({ quantity: 10 });
   });
 
   it("recusa saída maior que o saldo sem gravar movimento", async () => {
@@ -148,7 +147,7 @@ describe("reserva protegida nas demais baixas físicas", () => {
     await reserve(8);
     const { id } = await position();
     const adjust = (quantity: number) =>
-      adjustPosition(request("PATCH", `/api/inventory/stock/${id}`, fixture.token, { quantity }), params(id));
+      adjustPosition(request("PATCH", `/api/inventory/stock/${id}`, fixture.token, { quantity, expectedQuantity: 10 }), params(id));
     expect((await adjust(5)).status).toBe(400);
     expect(await position()).toMatchObject({ quantity: 10, reservedQty: 8 });
     expect((await adjust(8)).status).toBe(200);

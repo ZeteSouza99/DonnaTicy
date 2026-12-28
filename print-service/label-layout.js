@@ -16,6 +16,7 @@ function expandLabels(labels) {
     if (typeof label.productName !== 'string' || !clean(label.productName) ||
         typeof label.sku !== 'string' || !clean(label.sku)) throw new Error('Etiqueta sem nome ou SKU')
     if ([label.colorName, label.sizeName, label.barcode].some(v => v != null && typeof v !== 'string')) throw new Error('Variante ou código de barras inválido')
+    if (label.simple && (!label.barcode || /^0+$/.test(label.barcode) || !(ean8Bits(label.barcode) || ean13Bits(label.barcode)))) throw new Error('Confira o EAN de fábrica da unidade de venda antes de imprimir')
     if (typeof label.price !== 'number' || !Number.isFinite(label.price) || label.price < 0) throw new Error('Preço inválido na etiqueta')
     for (let i = 0; i < copies; i++) result.push(label)
     if (result.length > MAX_LABELS) throw new Error(`Limite de ${MAX_LABELS} etiquetas por impressão`)
@@ -40,6 +41,14 @@ function ean13Bits(value) {
   if ((10 - (sum % 10)) % 10 !== d[12]) return null
   const left = d.slice(1, 7).map((digit, i) => (PARITY[d[0]][i] === 'L' ? L : G)[digit]).join('')
   return `101${left}01010${d.slice(7).map((digit) => R[digit]).join('')}101`
+}
+
+function ean8Bits(value) {
+  if (typeof value !== 'string' || !/^\d{8}$/.test(value) || /^0+$/.test(value)) return null
+  const d = Array.from(value, Number)
+  const sum = d.slice(0, 7).reduce((total, digit, i) => total + digit * (i % 2 ? 1 : 3), 0)
+  if ((10 - sum % 10) % 10 !== d[7]) return null
+  return '101' + d.slice(0,4).map(n => L[n]).join('') + '01010' + d.slice(4).map(n => R[n]).join('') + '101'
 }
 
 // A cabeça imprime 8 pontos/mm. Sobram 72 mm úteis na bobina de 80 mm.
@@ -96,7 +105,7 @@ function cardContent(label) {
   const priceSize = Math.min(40, Math.max(24, Math.floor(TEXT_WIDTH / (price.length * 0.62))))
   text(price, priceSize, true)
   y += 4
-  const ean = ean13Bits(label.barcode)
+  const ean = ean13Bits(label.barcode) || ean8Bits(label.barcode)
   const bits = ean ? '0'.repeat(11) + ean + '0'.repeat(10) : code128Bits(label.barcode)
   if (bits) {
     const width = bits.length * 2
@@ -108,7 +117,7 @@ function cardContent(label) {
     y += (rotate ? width : 80) + 2
   }
   if (label.barcode) text(label.barcode, 20)
-  text(label.sku, 19, true)
+  if (!label.simple) text(label.sku, 19, true)
   return { height: y, svg: parts.join('') }
 }
 
@@ -132,4 +141,4 @@ function renderProductLabelsHtml(labels) {
   return Array.from(labelStripRows(labels), row => `<div class="print-label-row">${row.svg}</div>`).join('')
 }
 
-module.exports = { MAX_COPIES, MAX_LABELS, STRIP_WIDTH, expandLabels, variantText, ean13Bits, labelStripRows, renderProductLabelsHtml }
+module.exports = { MAX_COPIES, MAX_LABELS, STRIP_WIDTH, expandLabels, variantText, ean13Bits, ean8Bits, labelStripRows, renderProductLabelsHtml }

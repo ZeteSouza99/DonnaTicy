@@ -1,8 +1,8 @@
 import type { InvoiceDocument } from "../../src/lib/import/invoice-document";
 
 // Dados sintéticos; nenhuma identificação da nota da cliente é armazenada no teste.
-export function invoiceKey(number = 52) {
-  const prefix = `3526101234567800019055001${String(number).padStart(9, "0")}100000001`;
+export function invoiceKey(number = 52, series = 1, issuer = "12345678000190") {
+  const prefix = `352610${issuer}55${String(series).padStart(3, "0")}${String(number).padStart(9, "0")}100000001`;
   let sum = 0;
   for (let i = 42, weight = 2; i >= 0; i--, weight = weight === 9 ? 2 : weight + 1) sum += Number(prefix[i]) * weight;
   const rest = sum % 11;

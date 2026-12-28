@@ -1,6 +1,6 @@
 const { EscPosBuilder } = require('./escpos')
 const { money, code128Bits } = require('./receipt-layout')
-const { expandLabels, variantText, ean13Bits, labelStripRows, STRIP_WIDTH } = require('./label-layout')
+const { expandLabels, variantText, ean13Bits, ean8Bits, labelStripRows, STRIP_WIDTH } = require('./label-layout')
 const sharp = require('sharp')
 
 // Inclui mais bordas suavizadas dos caracteres no bitmap de 1 bit. As barras já são preto/branco.
@@ -16,11 +16,14 @@ function buildProductLabels(labels) {
     esc.boldOn().sizeDouble().line(money(label.price)).sizeNormal().boldOff().feed(1)
     if (ean13Bits(label.barcode)) {
       esc.barcodeEan13(label.barcode)
+    } else if (ean8Bits(label.barcode)) {
+      esc.barcodeEan8(label.barcode)
     } else if (label.barcode) {
       if (code128Bits(label.barcode)) esc.barcode128(label.barcode)
       esc.wrapped(label.barcode)
     }
-    esc.wrapped(label.sku).alignLeft().cut()
+    if (!label.simple) esc.wrapped(label.sku)
+    esc.alignLeft().cut()
   }
   return esc.toBuffer()
 }

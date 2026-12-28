@@ -31,6 +31,18 @@ export function isValidEan13(value: string): boolean {
   return ean13CheckDigit(digits.slice(0, 12)) === Number(digits[12]);
 }
 
+/** EAN da unidade de venda. Preserva zeros iniciais e rejeita texto misturado. */
+export function isFactoryEan(value: string): boolean {
+  if (!/^(?:\d{8}|\d{13})$/.test(value) || /^0+$/.test(value)) return false;
+  let sum = 0;
+  for (let i = value.length - 2, weight = 3; i >= 0; i--, weight = 4 - weight) {
+    sum += Number(value[i]) * weight;
+  }
+  return (10 - sum % 10) % 10 === Number(value.at(-1));
+}
+
+export const factoryEanError = "Informe o EAN de 8 ou 13 dígitos da embalagem, com dígito verificador válido.";
+
 /**
  * Monta um EAN-13 interno a partir de uma "semente" numérica.
  * A semente costuma ser o código interno do produto + índice da variante.

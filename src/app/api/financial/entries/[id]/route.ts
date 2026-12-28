@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { handleApiError, NotFoundError, ForbiddenError } from "@/lib/errors";
+import { handleApiError, NotFoundError } from "@/lib/errors";
 import { updateFinancialEntrySchema } from "@/schemas/financial";
 import { getClientIp } from "@/lib/audit";
 import { deleteFinancialEntries, updateFinancialEntry } from "@/services/financial-entry-service";
@@ -33,9 +33,6 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
 export async function PUT(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
     const session = await requirePermission(request, "financial", "write");
-    if (session.role === "SELLER") {
-      throw new ForbiddenError("Seu perfil não pode editar lançamentos.");
-    }
     const { id } = await params;
     const body = await request.json();
     const input = updateFinancialEntrySchema.parse(body);
@@ -53,9 +50,6 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
 export async function DELETE(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
     const session = await requirePermission(request, "financial", "write");
-    if (session.role === "SELLER") {
-      throw new ForbiddenError("Seu perfil não pode excluir lançamentos.");
-    }
     const { id } = await params;
 
     await prisma.$transaction((tx) =>

@@ -8,6 +8,7 @@ import {
   SYSTEM_SUBSCRIPTION,
   describeDue,
   getSubscriptionCycle,
+  subscriptionConfigured,
   type SubscriptionCycle,
 } from "@/lib/subscription";
 import { formatBRL, formatDate } from "@/lib/format";
@@ -20,7 +21,7 @@ export function useSubscriptionCycle(): SubscriptionCycle | null {
   const [cycle, setCycle] = useState<SubscriptionCycle | null>(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCycle(getSubscriptionCycle());
+    setCycle(subscriptionConfigured() ? getSubscriptionCycle() : null);
   }, []);
   return cycle;
 }

@@ -10,12 +10,10 @@ import {
   User,
   CalendarDays,
   Menu,
-  BadgePercent,
   QrCode,
   ChevronUp,
   Receipt,
 } from "lucide-react";
-import { REQUIRE_DISCOUNT_APPROVAL } from "@/lib/features";
 import {
   SubscriptionPixQRCode,
   useSubscriptionCycle,
@@ -26,26 +24,9 @@ import {
   type SubscriptionCycle,
 } from "@/lib/subscription";
 import { formatBRL } from "@/lib/format";
-import { can } from "@/lib/permissions";
-
-interface PendingDiscountRequest {
-  id: string;
-  cartTotal: number;
-  reason: string | null;
-  createdAt: string;
-  requestedBy: { id: string; name: string };
-}
-
-function formatTimeAgo(iso: string): string {
-  const diffMin = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
-  if (diffMin < 1) return "agora";
-  if (diffMin === 1) return "há 1 min";
-  return `há ${diffMin} min`;
-}
 
 interface HeaderProps {
   userName: string;
-  role: string;
   onOpenMobileMenu?: () => void;
 }
 
@@ -59,16 +40,12 @@ function formatToday(): string {
   });
 }
 
-export function Header({ userName, role, onOpenMobileMenu }: HeaderProps): React.JSX.Element {
+export function Header({ userName, onOpenMobileMenu }: HeaderProps): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const user = useSessionUser();
-  const section = ({ catalogo: "Catálogo", estoque: "Estoque", vendas: "Vendas", financeiro: "Financeiro", clientes: "Clientes", compras: "Compras", configuracoes: "Configurações", crm: "Relacionamento", relatorios: "Relatórios", logistica: "Logística", "notas-fiscais": "Entradas" } as Record<string, string>)[pathname.split("/")[2]] ?? "Visão geral";
+  const section = ({ pendencias: "Pendências", catalogo: "Catálogo", estoque: "Estoque", vendas: "Vendas", financeiro: "Financeiro", clientes: "Clientes", compras: "Compras", configuracoes: "Configurações", crm: "Relacionamento", relatorios: "Relatórios", logistica: "Logística", "notas-fiscais": "Entradas" } as Record<string, string>)[pathname.split("/")[2]] ?? "Visão geral";
   const [mounted, setMounted] = useState(false);
-  // Quem aprova desconto no PDV recebe as solicitações pendentes.
-  const isAdmin = can(role, "orders", "manage");
-  const [pendingDiscounts, setPendingDiscounts] = useState(0);
-  const [pendingList, setPendingList] = useState<PendingDiscountRequest[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -89,39 +66,8 @@ export function Header({ userName, role, onOpenMobileMenu }: HeaderProps): React
     setMounted(true);
   }, []);
 
-  // Polling (10s) do count de solicitações de desconto pendentes — só admin
-  useEffect(() => {
-    if (!isAdmin || !REQUIRE_DISCOUNT_APPROVAL) return;
-    let cancelled = false;
-    async function poll(): Promise<void> {
-      if (document.hidden) return;
-      try {
-        const r = await fetch("/api/sales/discount-requests?status=PENDING&limit=5", {
-          credentials: "include",
-        });
-        if (!r.ok) return;
-        const body = (await r.json()) as { total?: number; data?: PendingDiscountRequest[] };
-        if (!cancelled) {
-          setPendingDiscounts(body.total ?? 0);
-          setPendingList(body.data ?? []);
-        }
-      } catch {
-        /* silencioso */
-      }
-    }
-    void poll();
-    const timer = setInterval(poll, 10_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [isAdmin]);
-
-  const showDiscountNotifs = isAdmin && REQUIRE_DISCOUNT_APPROVAL;
   const subscriptionCycle = useSubscriptionCycle();
-  const showSubscription = Boolean(subscriptionCycle?.shouldNotify);
-  const hasNotifPanel = showDiscountNotifs || showSubscription;
-  const notifCount = (showDiscountNotifs ? pendingDiscounts : 0) + (showSubscription ? 1 : 0);
+
 
   return (
     <header className="sticky top-0 z-30 border-b border-gray-200/50 bg-white/70 backdrop-blur-lg print:hidden">
@@ -151,98 +97,30 @@ export function Header({ userName, role, onOpenMobileMenu }: HeaderProps): React
         <div className="flex shrink-0 items-center gap-1 sm:gap-4">
           <GlobalSearch />
 
-          <div className="relative" ref={notifRef}>
+          {subscriptionCycle?.shouldNotify && <div className="relative" ref={notifRef}>
             <button
               type="button"
-              onClick={() => {
-                if (hasNotifPanel) setNotifOpen((v) => !v);
-              }}
+              onClick={() => setNotifOpen(v => !v)}
               className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100/80 text-gray-500 transition-all duration-200 hover:bg-white hover:text-brand-600 hover:shadow-sm"
-              aria-label={
-                notifCount > 0 ? `${notifCount} notificações pendentes` : "Notificações"
-              }
-              title={hasNotifPanel ? "Notificações" : undefined}
+              aria-label="Notificação de mensalidade"
+              aria-expanded={notifOpen}
             >
               <Bell className="h-5 w-5" />
-              {notifCount > 0 ? (
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-white">
-                  {notifCount > 9 ? "9+" : notifCount}
-                </span>
-              ) : null}
             </button>
 
-            {hasNotifPanel && notifOpen ? (
+            {notifOpen ? (
               <div className="absolute right-0 top-12 z-50 w-[min(320px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-xl">
                 <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
                   <span className="text-[13px] font-bold text-gray-900">Notificações</span>
-                  {notifCount > 0 && (
-                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600">
-                      {notifCount} pendente{notifCount > 1 ? "s" : ""}
-                    </span>
-                  )}
                 </div>
 
                 <div className="max-h-96 overflow-y-auto">
-                  {showSubscription && subscriptionCycle ? (
-                    <SubscriptionNotificationItem cycle={subscriptionCycle} />
-                  ) : null}
+                  <SubscriptionNotificationItem cycle={subscriptionCycle} />
 
-                  {showDiscountNotifs ? (
-                    pendingList.length === 0 ? (
-                      <p className="px-4 py-6 text-center text-[12.5px] font-medium text-gray-400">
-                        Nenhuma solicitação pendente.
-                      </p>
-                    ) : (
-                      <ul className="divide-y divide-gray-50">
-                        {pendingList.map((req) => (
-                          <li key={req.id}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setNotifOpen(false);
-                                router.push("/dashboard/vendas/aprovacoes");
-                              }}
-                              className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-gray-50"
-                            >
-                              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-                                <BadgePercent className="h-4 w-4" />
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="block text-[12.5px] font-semibold text-gray-800">
-                                  {req.requestedBy.name} solicitou desconto
-                                </span>
-                                <span className="block truncate text-[12px] text-gray-500">
-                                  Carrinho de{" "}
-                                  {req.cartTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-                                  {req.reason ? ` — ${req.reason}` : ""}
-                                </span>
-                                <span className="block text-[11px] font-medium text-gray-400">
-                                  {formatTimeAgo(req.createdAt)}
-                                </span>
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )
-                  ) : null}
                 </div>
-
-                {showDiscountNotifs ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNotifOpen(false);
-                      router.push("/dashboard/vendas/aprovacoes");
-                    }}
-                    className="block w-full border-t border-gray-100 px-4 py-2.5 text-center text-[12.5px] font-bold text-brand-600 transition hover:bg-brand-50"
-                  >
-                    Ver todas as aprovações
-                  </button>
-                ) : null}
               </div>
             ) : null}
-          </div>
+          </div>}
 
           <div className="hidden h-7 w-px bg-gray-200/80 sm:mx-1 sm:block" />
 

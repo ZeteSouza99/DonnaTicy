@@ -47,10 +47,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 }
 
 const createEntrySchema = z.object({
-  issueDate: z.string().min(1, "Data de emissão é obrigatória."),
+  issueDate: z.iso.date(),
   description: z.string().trim().max(200).optional(),
-  productsTotal: z.number().nonnegative(),
-  freight: z.number().nonnegative().default(0),
+  productsTotal: z.number().nonnegative().multipleOf(0.01),
+  freight: z.number().nonnegative().multipleOf(0.01).default(0),
 });
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -75,6 +75,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       await tx.financialEntry.create({
         data: {
           type: "EXPENSE",
+          invoiceId: invoice.id,
           category: "Mercadorias/Compras",
           description: body.description || `Entrada NF ${number}`,
           amount: body.productsTotal + body.freight,

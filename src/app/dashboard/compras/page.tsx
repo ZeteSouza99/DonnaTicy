@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Pencil, Trash2, Save, X, Loader2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -67,7 +68,6 @@ export default function ComprasPage(): React.ReactNode {
   const [tab, setTab] = useState<"suppliers" | "orders">("suppliers");
   const [suppliers, setSuppliers] = useState<SuppliersResponse | null>(null);
   const [orders, setOrders] = useState<PurchaseOrdersResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 500);
@@ -76,31 +76,27 @@ export default function ComprasPage(): React.ReactNode {
   const [editForm, setEditForm] = useState<SupplierEdit | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, tab]);
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       const params = new URLSearchParams({ page: String(page), limit: "20" });
       if (debouncedSearch) params.set("search", debouncedSearch);
       if (tab === "suppliers") {
-        const data = await clientFetch<SuppliersResponse>(`/api/purchasing/suppliers?${params}`);
+        const data = await clientFetch<SuppliersResponse>(`/api/purchasing/suppliers?${params}`, { signal });
+        setError(null);
         setSuppliers(data);
       } else {
-        const data = await clientFetch<PurchaseOrdersResponse>(`/api/purchasing/orders?${params}`);
+        const data = await clientFetch<PurchaseOrdersResponse>(`/api/purchasing/orders?${params}`, { signal });
+        setError(null);
         setOrders(data);
       }
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar dados.");
-    } finally {
-      setIsLoading(false);
     }
   }, [tab, page, debouncedSearch]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const { loading: isLoading, refresh: fetchData } = useRemoteLoad(loadRemote);
 
   function startEditing(s: Supplier): void {
     setEditingId(s.id);
@@ -251,7 +247,7 @@ export default function ComprasPage(): React.ReactNode {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900">Compras</h1>
+        <a className="btn-secondary" href="/dashboard/compras/reposicao">Reposição de produtos</a><h1 className="text-2xl font-bold text-gray-900">Compras</h1>
         <button
           onClick={() => router.push(tab === "suppliers" ? "/dashboard/compras/fornecedor/novo" : "/dashboard/compras/pedido/novo")}
           className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 transition-colors"
@@ -263,7 +259,7 @@ export default function ComprasPage(): React.ReactNode {
 
       <div className="flex border-b border-gray-200">
         <button
-          onClick={() => { setTab("suppliers"); setSearch(""); }}
+          onClick={() => { setPage(1); setTab("suppliers"); setSearch(""); }}
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
             tab === "suppliers" ? "border-brand-600 text-brand-600" : "border-transparent text-gray-500 hover:text-gray-700"
           }`}
@@ -271,7 +267,7 @@ export default function ComprasPage(): React.ReactNode {
           Fornecedores
         </button>
         <button
-          onClick={() => { setTab("orders"); setSearch(""); }}
+          onClick={() => { setPage(1); setTab("orders"); setSearch(""); }}
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
             tab === "orders" ? "border-brand-600 text-brand-600" : "border-transparent text-gray-500 hover:text-gray-700"
           }`}
@@ -286,7 +282,7 @@ export default function ComprasPage(): React.ReactNode {
           type="text"
           placeholder={tab === "suppliers" ? "Buscar fornecedores..." : "Buscar pedidos..."}
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setPage(1); setSearch(e.target.value); }}
           className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
         />
       </div>

@@ -1,4 +1,5 @@
 import { z } from "@/lib/zod";
+import { stockGroups } from "@/lib/stock-filters";
 
 // ============================================================================
 // Collection
@@ -29,6 +30,8 @@ export const updateLineSchema = createLineSchema.partial();
 // ============================================================================
 
 export const createCategorySchema = z.object({
+  stockGroup: z.enum(stockGroups).optional(),
+  simpleByDefault: z.boolean().optional(),
   name: z.string().min(2, "Nome deve ter no mínimo 2 caracteres."),
   code: z.string().min(2).max(20).regex(/^[A-Z0-9-]+$/, "Código deve conter apenas letras maiúsculas, números e hífens."),
   slug: z.string().min(2).regex(/^[a-z0-9-]+$/, "Slug deve conter apenas letras minúsculas, números e hífens."),
@@ -106,4 +109,6 @@ export const createVariantSchema = z.object({
   additionalCost: z.number().min(0).optional(),
 });
 
-export const updateVariantSchema = createVariantSchema.omit({ productId: true }).partial();
+export const updateVariantSchema = createVariantSchema.omit({ productId: true }).partial().extend({
+  flavor:z.string().trim().max(80).transform(v=>v.replace(/\s+/g," ") || null).optional(),
+});

@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Trash2, Pencil, Save, X, Loader2 } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -25,7 +26,6 @@ interface CostCentersResponse {
 const TYPE_LABELS: Record<string, string> = {
   STORE: "Loja",
   ECOMMERCE: "E-commerce",
-  WAREHOUSE: "Depósito",
   CORPORATE: "Corporativo",
 };
 
@@ -43,7 +43,6 @@ const INPUT_CELL =
 export default function CentrosCustoPage(): React.ReactNode {
   const router = useRouter();
   const [costCenters, setCostCenters] = useState<CostCentersResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<FormData>(INITIAL_FORM);
@@ -53,20 +52,18 @@ export default function CentrosCustoPage(): React.ReactNode {
   const [editForm, setEditForm] = useState<FormData>(INITIAL_FORM);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const fetchCostCenters = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await clientFetch<CostCentersResponse>("/api/financial/cost-centers?limit=50");
+      const data = await clientFetch<CostCentersResponse>("/api/financial/cost-centers?limit=50", { signal });
+      setError(null);
       setCostCenters(data);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar centros de custo.");
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchCostCenters(); }, [fetchCostCenters]);
+  const { loading: isLoading, refresh: fetchCostCenters } = useRemoteLoad(loadRemote);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>): void {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));

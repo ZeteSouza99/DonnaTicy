@@ -40,9 +40,10 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
 
     const product = await prisma.product.findFirst({
       where: { id, deletedAt: null },
-      select: { id: true, code: true },
+      select: { id: true, code: true, simple:true },
     });
     if (!product) throw new NotFoundError("Produto");
+    if (product.simple) throw new ValidationError("Informe o EAN de fábrica da unidade de venda deste produto simples.");
 
     const updated = await prisma.$transaction(async (tx) => {
       const pending = await tx.productVariant.findMany({

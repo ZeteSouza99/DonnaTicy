@@ -9,7 +9,7 @@ async function main(): Promise<void> {
   try {
     if (process.argv.includes("--list")) {
       const users = await prisma.user.findMany({
-        where: { deletedAt: null, isActive: true },
+        where: { deletedAt: null, isActive: true, primaryAdmin: true },
         select: { id: true, name: true, email: true, role: true },
         orderBy: { name: "asc" },
       });

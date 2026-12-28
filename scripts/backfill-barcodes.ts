@@ -22,7 +22,7 @@ const CONFIRM = process.argv.includes("--yes");
 async function main(): Promise<void> {
   const total = await prisma.productVariant.count({ where: { deletedAt: null } });
   const pending = await prisma.productVariant.findMany({
-    where: { deletedAt: null, barcode: null },
+    where: { deletedAt: null, barcode: null, product:{simple:false} },
     select: { id: true, sku: true, product: { select: { code: true } } },
     orderBy: { sku: "asc" },
   });

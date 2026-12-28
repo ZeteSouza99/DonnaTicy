@@ -30,6 +30,23 @@ function slug(s: string): string {
     .slice(0, 60);
 }
 
+const spreadsheetProductCode = (name: string) => slug(name).toUpperCase().slice(0, 40);
+const simpleProductError = (sku: string) => `SKU ${sku}: a planilha de grade coincide com um produto simples. Confira o produto e use a entrada por documento para esse cadastro.`;
+
+export async function spreadsheetCatalogErrors(rows: ParsedRow[], db: Prisma.TransactionClient | PrismaClient = prisma) {
+  const codes = rows.map(row => spreadsheetProductCode(row.internalName));
+  const skus = rows.map(row => row.sku);
+  const matchingSku = {in:skus,mode:"insensitive" as const};
+  const matches = await db.product.findMany({
+    where: {simple:true, OR:[{code:{in:codes,mode:"insensitive"}}, {variants:{some:{sku:matchingSku}}}]},
+    select: {code:true, variants:{where:{sku:matchingSku}, select:{sku:true}}},
+  });
+  const simpleCodes = new Set(matches.map(product=>product.code.toUpperCase()));
+  const simpleSkus = new Set(matches.flatMap(product=>product.variants.map(variant=>variant.sku.toUpperCase())));
+  return rows.flatMap((row,index) => simpleCodes.has(codes[index]) || simpleSkus.has(row.sku.toUpperCase())
+    ? [{line:row.sourceLine??index+2,message:simpleProductError(row.sku)}] : []);
+}
+
 function pseudoCnpjFromName(name: string): string {
   // 14 dígitos pseudo-determinísticos (não tenta validar dígito verificador)
   let h = 0;
@@ -73,10 +90,14 @@ export async function executeImport(rows: ParsedRow[], dryRun = false, db: Prism
   };
 
   if (rows.length === 0) return summary;
+  const conflicts = await spreadsheetCatalogErrors(rows,db);
+  if(strict && conflicts.length) throw new ValidationError(`Linha ${conflicts[0].line}. ${conflicts[0].message}`);
+  summary.errors.push(...conflicts);
+  const conflictingLines = new Set(conflicts.map(error=>error.line));
 
   // Localização padrão (estoque destino) — deve existir após reset
-  const location = await db.location.findFirst({ where: { code: "MATRIZ", deletedAt: null, isActive: true } });
-  if (!location) throw new ValidationError("Cadastre um local ativo com código MATRIZ antes de importar.");
+  const location = await db.location.findFirst({ where: { type: "STORE", deletedAt: null, isActive: true } });
+  if (!location) throw new ValidationError("Cadastre a loja antes de importar.");
 
   const collection = await db.collection.findFirst({ where: { code: "DEFAULT", deletedAt: null } });
   const line = await db.line.findFirst({ where: { code: "DEFAULT", deletedAt: null } });
@@ -95,13 +116,19 @@ export async function executeImport(rows: ParsedRow[], dryRun = false, db: Prism
   const invoicesCleared = new Set<string>();
 
   for (const [idx, row] of rows.entries()) {
+    if (conflictingLines.has(row.sourceLine??idx+2)) continue;
     try {
+      const productCode = spreadsheetProductCode(row.internalName);
+      const existingProduct = await db.product.findUnique({where:{code:productCode}, select:{simple:true}});
+      const existingVariant = await db.productVariant.findUnique({where:{sku:row.sku}, select:{product:{select:{simple:true}}}});
+      if (existingProduct?.simple || existingVariant?.product.simple) {
+        throw new ValidationError(`Linha ${row.sourceLine??idx+2}. ${simpleProductError(row.sku)}`);
+      }
       // ---------- DRY RUN: só simula ----------
       if (dryRun) {
         invoicesSeen.add(row.invoiceNumber);
         summary.totalUnits += row.quantity;
-        const variant = await db.productVariant.findUnique({ where: { sku: row.sku } });
-        if (variant) summary.variantsUpdated++;
+        if (existingVariant) summary.variantsUpdated++;
         else summary.variantsCreated++;
         continue;
       }
@@ -174,7 +201,6 @@ export async function executeImport(rows: ParsedRow[], dryRun = false, db: Prism
       }
 
       // ---------- 5. Produto (chave: code = slug(internalName)) ----------
-      const productCode = slug(row.internalName).toUpperCase().slice(0, 40);
       const productData = {
         name: row.internalName,
         description: row.invoiceDescription || null,
@@ -189,7 +215,6 @@ export async function executeImport(rows: ParsedRow[], dryRun = false, db: Prism
         basePrice: row.commercialValue,
         markup: row.commercialValue > 0 && row.realCost > 0 ? row.commercialValue / row.realCost : 1,
       };
-      const existingProduct = await db.product.findUnique({ where: { code: productCode } });
       const product = existingProduct
         ? await db.product.update({
             where: { code: productCode },
@@ -208,7 +233,6 @@ export async function executeImport(rows: ParsedRow[], dryRun = false, db: Prism
         additionalCost: 0,
         isActive: true,
       };
-      const existingVariant = await db.productVariant.findUnique({ where: { sku: row.sku } });
       const variant = existingVariant
         ? await db.productVariant.update({
             where: { sku: row.sku },
@@ -248,8 +272,8 @@ export async function executeImport(rows: ParsedRow[], dryRun = false, db: Prism
       const invoiceCacheKey = `${row.invoiceNumber}::${row.supplierName}`;
       let invoiceId = invoiceCache.get(invoiceCacheKey);
       if (!invoiceId) {
-        const existingInvoice = await db.invoice.findUnique({
-          where: { number_supplierName: { number: row.invoiceNumber, supplierName: row.supplierName } },
+        const existingInvoice = await db.invoice.findFirst({
+          where: { number: row.invoiceNumber, supplierName: row.supplierName, series: null },
           select: { id: true },
         });
         const invoice = existingInvoice

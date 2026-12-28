@@ -53,6 +53,13 @@ test('envio valido recebe confirmacao da fila simulada', async () => {
   assert.deepEqual(await (await post('https://donnaticy.vercel.app')).json(), { success:true })
   assert.equal(jobs, 1)
 })
+test('conexao com o site exige origem autorizada e credencial', async () => {
+  const connect = (origin, body) => fetch(base + '/connect', { method:'POST', headers:{ ...(origin && { Origin:origin }), 'Content-Type':'application/json' }, body:JSON.stringify(body) })
+  assert.equal((await connect('https://outro-site.example', { token:'a'.repeat(64) })).status, 403)
+  assert.equal((await connect(null, { token:'a'.repeat(64) })).status, 400)
+  assert.equal((await connect('https://donnaticy.vercel.app', { token:'curto' })).status, 400)
+  assert.equal((await (await fetch(base + '/status')).json()).onlineOrders.configured, false)
+})
 test('etiquetas de produto vao para a fila em um unico trabalho', async () => {
   const labels = { type:'product_labels', data:{ labels:[{ productName:'Legging', price:189.9, barcode:'2000000012346', sku:'LEG-M', copies:3 }] } }
   assert.deepEqual(await (await post('https://donnaticy.vercel.app', labels)).json(), { success:true })
@@ -80,4 +87,11 @@ test('envia a tira completa em um trabalho e recusa um lote invalido sem tocar n
   assert.deepEqual(await (await send([label])).json(), { success:true })
   assert.equal((await send([label, { ...label, copies:0 }])).status, 400)
   assert.equal(jobs, before + 1)
+})
+
+test('envia etiqueta de produto simples com EAN de fábrica à fila simulada',async()=>{
+  const before=jobs
+  const res=await post('https://donnaticy.vercel.app',{type:'product_label_strip_factory_ean',data:{labels:[{simple:true,productName:'Chá',price:10,barcode:'00000017',sku:'TESTE-INTERNO'}]}})
+  assert.deepEqual(await res.json(),{success:true})
+  assert.equal(jobs,before+1)
 })

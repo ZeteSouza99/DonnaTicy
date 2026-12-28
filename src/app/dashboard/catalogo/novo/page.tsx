@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Loader2, Check, X, Plus, Save, Barcode as BarcodeIcon } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
@@ -9,18 +10,21 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { ProductLabel } from "@/components/catalog/product-label";
 import { LabelCopiesList } from "@/components/catalog/label-copies-list";
 import { PrintLabelsButton } from "@/components/catalog/print-labels-button";
-import { normalizeInternalCode } from "@/lib/barcode";
+import { normalizeInternalCode, isFactoryEan, factoryEanError } from "@/lib/barcode";
 import { clampLabelCopies, defaultLabelCopies, expandLabelCopies } from "@/lib/label-copies";
 
 // ---------------------------------------------------------------------------
 // Tipos
 // ---------------------------------------------------------------------------
 
-interface Option { id: string; name: string; code?: string }
+interface Option { simpleByDefault?: boolean; id: string; name: string; code?: string }
 interface SizeOption extends Option { sortOrder?: number }
 interface ColorOption extends Option { hexValue?: string }
 
 interface ProductData {
+  factoryEan: string;
+  simple: boolean;
+  saleUnit: string;
   collectionId: string;
   lineId: string;
   locationId: string;
@@ -35,6 +39,7 @@ interface ProductData {
 }
 
 interface GeneratedLabel {
+  simple: boolean;
   sku: string;
   barcode: string;
   productName: string;
@@ -100,22 +105,22 @@ export default function NovoProdutoPage(): React.ReactNode {
   const [sizes, setSizes] = useState<SizeOption[]>([]);
   const [suppliers, setSuppliers] = useState<Option[]>([]);
   const [locations, setLocations] = useState<Option[]>([]);
-  const [isLoadingOptions, setIsLoadingOptions] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [product, setProduct] = useState<ProductData>({
-    collectionId: "", lineId: "", locationId: "",
+    factoryEan:"", simple:false, saleUnit:"UN", collectionId: "", lineId: "", locationId: "",
     internalCode: "", internalDescription: "", fiscalDescription: "",
     categoryId: "", supplierId: "",
     costUnit: "", priceSuggestion: "", notes: "",
   });
   const [labels, setLabels] = useState<GeneratedLabel[]>([]);
 
-  const [selectedColorIds, setSelectedColorIds] = useState<string[]>([]);
+  const [selectedColors, setSelectedColors] = useState<{ id: string; useDefault: boolean }[]>([]);
+  const selectedColorIds = selectedColors.map(color => color.id);
   const [selectedSizeIds, setSelectedSizeIds] = useState<string[]>([]);
-  const [matrix, setMatrix] = useState<Record<string, Cell>>({});
+  const [overrides, setMatrix] = useState<Record<string, Cell>>({});
   const [defaultQty, setDefaultQty] = useState("1");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -125,16 +130,16 @@ export default function NovoProdutoPage(): React.ReactNode {
   const [inlineSort, setInlineSort] = useState(99);
   const [inlineSaving, setInlineSaving] = useState(false);
 
-  const fetchOptions = useCallback(async () => {
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       const [cols, lns, cats, clrs, szs, sups, locs] = await Promise.all([
-        clientFetch<{ data: Option[] }>("/api/catalog/collections?limit=100"),
-        clientFetch<{ data: Option[] }>("/api/catalog/lines?limit=100"),
-        clientFetch<{ data: Option[] }>("/api/catalog/categories?limit=100"),
-        clientFetch<{ data: ColorOption[] }>("/api/catalog/colors?limit=100"),
-        clientFetch<{ data: SizeOption[] }>("/api/catalog/sizes?limit=100"),
-        clientFetch<{ data: Array<{ id: string; companyName: string }> }>("/api/purchasing/suppliers?limit=100"),
-        clientFetch<{ data: Option[] }>("/api/inventory/locations?limit=100"),
+        clientFetch<{ data: Option[] }>("/api/catalog/collections?limit=100", { signal }),
+        clientFetch<{ data: Option[] }>("/api/catalog/lines?limit=100", { signal }),
+        clientFetch<{ data: Option[] }>("/api/catalog/categories?limit=100", { signal }),
+        clientFetch<{ data: ColorOption[] }>("/api/catalog/colors?limit=100", { signal }),
+        clientFetch<{ data: SizeOption[] }>("/api/catalog/sizes?limit=100", { signal }),
+        clientFetch<{ data: Array<{ id: string; companyName: string }> }>("/api/purchasing/suppliers?limit=100", { signal }),
+        clientFetch<{ data: Option[] }>("/api/inventory/locations?limit=100", { signal }),
       ]);
       setCollections(cols.data);
       setLines(lns.data);
@@ -151,56 +156,62 @@ export default function NovoProdutoPage(): React.ReactNode {
         locationId: locs.data[0]?.id ?? "",
       }));
     } catch {
+      if (signal.aborted) return;
       setError("Erro ao carregar opções.");
-    } finally {
-      setIsLoadingOptions(false);
     }
   }, []);
 
-  useEffect(() => { fetchOptions(); }, [fetchOptions]);
+  const { loading: isLoadingOptions } = useRemoteLoad(loadRemote);
 
   const cellKey = (c: string, s: string): string => `${c}|${s}`;
 
+  const addColor = (id: string): void => {
+    setSelectedColors(prev => [...prev, { id, useDefault: prev.length === 0 }]);
+  };
   const toggleColor = (id: string): void => {
-    setSelectedColorIds((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
+    if (selectedColorIds.includes(id)) {
+      setMatrix(prev =>
+        Object.fromEntries(Object.entries(prev).filter(([key]) => key.split("|")[0] !== id)));
+      setSelectedColors(prev => prev.filter(color => color.id !== id));
+    } else {
+      addColor(id);
+    }
   };
   const toggleSize = (id: string): void => {
+    if (selectedSizeIds.includes(id)) setMatrix(prev =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => key.split("|")[1] !== id)));
     setSelectedSizeIds((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
   };
 
-  useEffect(() => {
-    setMatrix((prev) => {
-      const next: Record<string, Cell> = {};
-      for (const c of selectedColorIds) {
-        for (const s of selectedSizeIds) {
-          const k = cellKey(c, s);
-          next[k] = prev[k] ?? { enabled: true, quantity: defaultQty };
-        }
-      }
-      return next;
-    });
-  }, [selectedColorIds, selectedSizeIds, defaultQty]);
+  const matrix = useMemo(() => {
+    const cells: Record<string, Cell> = {};
+    for (const color of selectedColors) for (const size of selectedSizeIds) {
+      const key = cellKey(color.id, size);
+      cells[key] = overrides[key] ?? { enabled: true, quantity: color.useDefault ? defaultQty : "0" };
+    }
+    return cells;
+  }, [selectedColors, selectedSizeIds, defaultQty, overrides]);
 
   const toggleCell = (c: string, s: string): void => {
     setMatrix((prev) => {
       const k = cellKey(c, s);
-      return { ...prev, [k]: { ...prev[k], enabled: !prev[k]?.enabled } };
+      return { ...prev, [k]: { ...(prev[k] ?? matrix[k]), enabled: !(prev[k] ?? matrix[k]).enabled } };
     });
   };
 
   const setCellQty = (c: string, s: string, qty: string): void => {
     setMatrix((prev) => {
       const k = cellKey(c, s);
-      return { ...prev, [k]: { ...prev[k], quantity: qty } };
+      return { ...prev, [k]: { ...(prev[k] ?? matrix[k]), quantity: qty } };
     });
   };
 
   const fillAll = (qty: string): void => {
     setDefaultQty(qty);
     setMatrix((prev) => {
-      const next: Record<string, Cell> = {};
-      for (const k of Object.keys(prev)) {
-        next[k] = { ...prev[k], quantity: qty };
+      const next = { ...prev };
+      for (const [key, cell] of Object.entries(matrix)) {
+        if (cell.enabled) next[key] = { ...cell, quantity: qty };
       }
       return next;
     });
@@ -239,7 +250,7 @@ export default function NovoProdutoPage(): React.ReactNode {
           body: { name, code: code(name, 10), hexValue: inlineHex },
         });
         setColors((p) => [...p, c]);
-        setSelectedColorIds((p) => [...p, c.id]);
+        addColor(c.id);
       } else if (inline === "size") {
         const c = await clientFetch<SizeOption>("/api/catalog/sizes", {
           method: "POST",
@@ -289,12 +300,15 @@ export default function NovoProdutoPage(): React.ReactNode {
   }
 
   async function handleSubmit(): Promise<void> {
-    if (enabledCells.length === 0) { setError("Marque ao menos uma combinação cor × tamanho."); return; }
+    if(product.simple && !isFactoryEan(product.factoryEan)){setError(factoryEanError);return;}
+    if(product.simple && (!Number.isInteger(Number(defaultQty)) || Number(defaultQty)<0 || !product.saleUnit.trim())){setError("Confira a quantidade e a unidade de venda.");return;}
+    if (!product.simple && enabledCells.length === 0) { setError("Marque ao menos uma combinação cor × tamanho."); return; }
     setError(null);
     setIsSubmitting(true);
     try {
       const meta = new Map<string, { colorName: string; sizeName: string; quantity: number }>();
-      const rows = enabledCells.map(([key, cell]) => {
+      const cells: [string,Cell][] = product.simple ? [["",{enabled:true,quantity:defaultQty}]] : enabledCells;
+      const rows = cells.map(([key, cell]) => {
         const [colorId, sizeId] = key.split("|");
         const colorName = colors.find((c) => c.id === colorId)?.name ?? "";
         const sizeName = sizes.find((s) => s.id === sizeId)?.name ?? "";
@@ -303,10 +317,11 @@ export default function NovoProdutoPage(): React.ReactNode {
         meta.set(sku, { colorName, sizeName, quantity });
         return {
           code: sku,
+          barcode: product.simple ? product.factoryEan : undefined,
           fiscalDescription: product.fiscalDescription,
           internalDescription: product.internalDescription,
-          colorId,
-          sizeId,
+          colorId:product.simple?undefined:colorId,
+          sizeId:product.simple?undefined:sizeId,
           categoryId: product.categoryId,
           quantity,
           costUnit: Number(product.costUnit),
@@ -322,6 +337,7 @@ export default function NovoProdutoPage(): React.ReactNode {
           collectionId: product.collectionId,
           lineId: product.lineId,
           locationId: product.locationId,
+          simple:product.simple, saleUnit:product.simple?product.saleUnit:"UN",
           internalCode: product.internalCode || undefined,
           rows,
         },
@@ -331,6 +347,7 @@ export default function NovoProdutoPage(): React.ReactNode {
         r.variants.map((v) => {
           const info = meta.get(v.sku);
           return {
+            simple:product.simple,
             sku: v.sku,
             barcode: v.barcode,
             productName: r.productName,
@@ -361,7 +378,7 @@ export default function NovoProdutoPage(): React.ReactNode {
         </button>
         <div className="flex-1">
           <h1 className="text-2xl font-bold text-gray-900">Cadastro de Produto</h1>
-          <p className="text-sm text-gray-500">Defina o produto e depois selecione as variantes (cor × tamanho).</p>
+          <p className="text-sm text-gray-500">Informe os dados do produto e a quantidade inicial em estoque.</p>
         </div>
         <Stepper step={step} />
       </div>
@@ -399,6 +416,8 @@ export default function NovoProdutoPage(): React.ReactNode {
           openInline={openInline}
           onNext={goNext}
         />
+      ) : product.simple ? (
+        <section className="panel space-y-4 p-5"><h2 className="font-semibold">{product.internalDescription}</h2><label>EAN de fábrica da unidade de venda<input className={INPUT} type="text" inputMode="numeric" value={product.factoryEan} maxLength={13} required placeholder="Leia ou digite o código da embalagem" onChange={e=>setProduct(p=>({...p,factoryEan:e.target.value.trim()}))}/></label><label>Quantidade inicial ({product.saleUnit})<input className={INPUT} type="number" value={defaultQty} min="0" step="1" onChange={e=>setDefaultQty(e.target.value)}/></label><div className="flex gap-3"><button className="btn-secondary" onClick={()=>setStep(1)}>Voltar</button><button className="btn-primary" disabled={isSubmitting} onClick={handleSubmit}>Cadastrar produto simples</button></div></section>
       ) : (
         <Step2
           colors={colors}
@@ -522,6 +541,7 @@ function LabelSheet({
             colorName={label.colorName}
             sizeName={label.sizeName}
             price={label.price}
+            simple={label.simple}
             barcode={label.barcode}
             sku={label.sku}
           />
@@ -583,7 +603,7 @@ function Step1({ product, setProduct, collections, lines, categories, suppliers,
               placeholder="Ex.: CJ LEG MAYA"
             />
           </Field>
-          <Field label="Código interno">
+          {!product.simple && <Field label="Código interno">
             <input
               className={INPUT}
               value={product.internalCode}
@@ -593,7 +613,7 @@ function Step1({ product, setProduct, collections, lines, categories, suppliers,
             <p className="mt-1 text-[11px] text-gray-500">
               Base do código de barras EAN-13 gerado para cada variante. Em branco, usa o código do produto.
             </p>
-          </Field>
+          </Field>}
           <Field label="Descrição NF" className="md:col-span-2">
             <input
               className={INPUT}
@@ -605,7 +625,7 @@ function Step1({ product, setProduct, collections, lines, categories, suppliers,
 
           <Field label="Categoria *">
             <div className="flex gap-2">
-              <select className={INPUT} value={product.categoryId} onChange={(e) => update("categoryId", e.target.value)}>
+              <select className={INPUT} value={product.categoryId} onChange={e => {const categoryId=e.target.value;setProduct(p=>({...p,categoryId,simple:!!categories.find(c=>c.id===categoryId)?.simpleByDefault}));}}>
                 <option value="">—</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
@@ -615,6 +635,8 @@ function Step1({ product, setProduct, collections, lines, categories, suppliers,
             </div>
           </Field>
 
+          <Field label="Tipo de cadastro"><select aria-label="Tipo de cadastro" className={INPUT} value={product.simple?"simple":"grid"} onChange={e=>setProduct(p=>({...p,simple:e.target.value==="simple"}))}><option value="grid">Com grade</option><option value="simple">Produto simples</option></select></Field>
+          {product.simple&&<Field label="Unidade de venda"><input aria-label="Unidade de venda" className={INPUT} value={product.saleUnit} maxLength={10} onChange={e=>update("saleUnit",e.target.value.toUpperCase())}/></Field>}
           <Field label="Fornecedor">
             <div className="flex gap-2">
               <select className={INPUT} value={product.supplierId} onChange={(e) => update("supplierId", e.target.value)}>
@@ -657,7 +679,7 @@ function Step1({ product, setProduct, collections, lines, categories, suppliers,
           onClick={onNext}
           className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-700"
         >
-          Próximo: variantes <ArrowRight size={16} />
+          {product.simple?"Próximo: quantidade":"Próximo: variantes"} <ArrowRight size={16} />
         </button>
       </div>
     </div>
@@ -776,7 +798,7 @@ function Step2(props: Step2Props): React.ReactNode {
                 onChange={(e) => fillAll(e.target.value)}
                 className="w-24 rounded-lg border border-gray-300 px-2 py-1 text-sm"
               />
-              <span className="text-xs text-gray-500">Aplica em todas as células habilitadas.</span>
+              <span className="text-xs text-gray-500">Alterar o padrão preenche as células habilitadas. Cada cor adicional começa com zero.</span>
             </div>
 
             <div className="overflow-x-auto rounded-lg border">
@@ -799,7 +821,7 @@ function Step2(props: Step2Props): React.ReactNode {
                         </span>
                       </td>
                       {selectedSizes.map((s) => {
-                        const cell = matrix[cellKey(c.id, s.id)] ?? { enabled: true, quantity: defaultQty };
+                        const cell = matrix[cellKey(c.id, s.id)];
                         return (
                           <td key={s.id} className="border-b border-r px-2 py-1.5 text-center align-middle">
                             <div className="flex items-center justify-center gap-1">

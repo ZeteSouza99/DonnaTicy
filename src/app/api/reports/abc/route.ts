@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/errors";
-import { startOfDayUtc, endOfDayUtc } from "@/lib/date";
+import { Prisma } from "@prisma/client";
+import { RECOGNIZED_STATUSES } from "@/services/reporting-service";
+import { serverEnv } from "@/lib/env";
+import { ValidationError } from "@/lib/errors";
+import { startOfDayInZone, endOfDayInZone } from "@/lib/date";
 
 interface ProductSales {
   product_id: string;
@@ -19,8 +23,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const now = new Date();
     const defaultFrom = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-    const from = searchParams.get("from") ? startOfDayUtc(searchParams.get("from") as string) : defaultFrom;
-    const to = searchParams.get("to") ? endOfDayUtc(searchParams.get("to") as string) : now;
+    const from = searchParams.get("from") ? startOfDayInZone(searchParams.get("from")!, serverEnv().APP_TIMEZONE) : defaultFrom;
+    const to = searchParams.get("to") ? endOfDayInZone(searchParams.get("to")!, serverEnv().APP_TIMEZONE) : now;
+
+    if (!Number.isFinite(+from) || !Number.isFinite(+to) || from > to) throw new ValidationError("Período inválido.");
 
     // Agregado no banco: a memória não cresce com o número de itens vendidos no período.
     const sales = await prisma.$queryRaw<ProductSales[]>`
@@ -31,8 +37,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       FROM order_items oi
       JOIN orders o ON o.id = oi.order_id
       JOIN product_variants v ON v.id = oi.variant_id
-      WHERE o.deleted_at IS NULL
-        AND o.status <> 'CANCELLED'
+      WHERE o.deleted_at IS NULL AND (NOT o.pay_on_delivery OR o.paid_at IS NOT NULL)
+        AND o.status::text IN (${Prisma.join([...RECOGNIZED_STATUSES])})
         AND o.placed_at BETWEEN ${from} AND ${to}
       GROUP BY v.product_id
     `;
@@ -61,19 +67,20 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           cost: s.cost,
         };
       })
-      .sort((a, b) => b.revenue - a.revenue);
+      .sort((a, b) => b.revenue - a.revenue || a.code.localeCompare(b.code));
     const totalRevenue = products.reduce((s, p) => s + p.revenue, 0);
 
     let acc = 0;
     const rows = products.map((p) => {
+      const priorPct = totalRevenue > 0 ? acc / totalRevenue * 100 : 100;
       acc += p.revenue;
       const accPct = totalRevenue > 0 ? (acc / totalRevenue) * 100 : 0;
       const sharePct = totalRevenue > 0 ? (p.revenue / totalRevenue) * 100 : 0;
       const profit = p.revenue - p.cost;
       const margin = p.revenue > 0 ? (profit / p.revenue) * 100 : 0;
       let abcClass: "A" | "B" | "C";
-      if (accPct <= 80) abcClass = "A";
-      else if (accPct <= 95) abcClass = "B";
+      if (priorPct < 80) abcClass = "A";
+      else if (priorPct < 95) abcClass = "B";
       else abcClass = "C";
       return { ...p, profit, margin, sharePct, accPct, abcClass };
     });

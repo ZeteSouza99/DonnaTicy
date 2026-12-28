@@ -64,6 +64,24 @@ async function kpisAt(now: string) {
 }
 
 describe("KPIs do dashboard", () => {
+  it("exclui testes até a meia-noite da inauguração, inclusive em comparações, ranking e gráfico", async () => {
+    await prisma.setting.create({data:{key:"dashboard_official_sales_from",group:"dashboard",value:"2026-11-28"}});
+    const old = await deliveredOrder(99.99,"2026-11-28T03:59:59.999Z");
+    const first = await deliveredOrder(50,"2026-11-28T04:00:00Z");
+    for (const [order, price] of [[old,99.99],[first,50]] as const) {
+      await prisma.orderItem.create({data:{orderId:order.id,variantId:fixture.variant.id,quantity:1,unitPrice:price,totalPrice:price,costPrice:20}});
+    }
+    const token=await tokenAt("2026-11-28T10:00:00Z");
+    const get=async (range:string) => (await kpis(request("GET","/api/dashboard/kpis?"+range,token))).json();
+    const before=await get("from=2026-11-25&to=2026-11-27");
+    expect(before.kpis).toMatchObject({faturamentoMes:0,totalPedidosMes:0,ticketMedio:0,margemBruta:0,totalClientes:0});
+    expect(before.breakdowns).toMatchObject({pedidosPorStatus:[],pedidosPorCanal:[],topProdutos:[]});
+    const live=await get("from=2026-11-28&to=2026-11-28");
+    expect(live.kpis).toMatchObject({faturamentoMes:50,totalPedidosMes:1,ticketMedio:50,margemBruta:60,totalClientes:1,crescimentoVsMesAnterior:null});
+    expect(live.breakdowns.daily).toEqual([{day:"2026-11-28",total:50}]);
+    expect(live.breakdowns.topProdutos[0]).toMatchObject({quantidadeVendida:1,faturamento:50});
+  });
+
   it("compara períodos equivalentes e não inclui dias futuros do mês anterior", async () => {
     await deliveredOrder(100, "2026-10-31T23:00:00Z"); // 31/10 às 19:00 em Manaus
     await deliveredOrder(150, "2026-11-15T16:00:00Z");

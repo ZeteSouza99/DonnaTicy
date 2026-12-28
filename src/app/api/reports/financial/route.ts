@@ -3,7 +3,7 @@ import { financialTotals, financialWhere } from "@/services/reporting-service";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { handleApiError, ValidationError } from "@/lib/errors";
-import { startOfDayInZone, endOfDayInZone, startOfMonthInZone } from "@/lib/date";
+import { storeDay, startOfDayInZone, endOfDayInZone, startOfMonthInZone } from "@/lib/date";
 import { serverEnv } from "@/lib/env";
 
 // Lista de lançamentos é limitada; DRE e agrupamentos cobrem o período inteiro.
@@ -43,8 +43,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       category: e.category,
       description: e.description,
       amount: Number(e.amount),
-      competenceDate: e.competenceDate,
-      cashDate: e.cashDate,
+      competenceDate: storeDay(e.competenceDate, serverEnv().APP_TIMEZONE),
+      cashDate: e.cashDate ? storeDay(e.cashDate, serverEnv().APP_TIMEZONE) : null,
       costCenter: e.costCenter?.name ?? null,
       costCenterCode: e.costCenter?.code ?? null,
       orderCode: e.order?.code ?? null,
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json(
       {
         summary: {
-          from, to,
+          from, to, timeZone: serverEnv().APP_TIMEZONE,
           entriesCount,
           revenue, netRevenue, cogs, automaticCogs, creditRefunds, taxes, fees, expenses, refunds,
           grossProfit, grossMargin: revenue > 0 ? (grossProfit / revenue) * 100 : 0,

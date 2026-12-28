@@ -12,6 +12,7 @@ interface ReportShellProps {
   exportRows?: Record<string, unknown>[];
   exportHeaders?: string[];
   toolbar?: React.ReactNode;
+  printable?: boolean;
 }
 
 export function ReportShell({
@@ -22,6 +23,7 @@ export function ReportShell({
   exportRows,
   exportHeaders,
   toolbar,
+  printable = true,
 }: ReportShellProps): React.ReactNode {
   return (
     <div className="report-page space-y-6">
@@ -37,13 +39,13 @@ export function ReportShell({
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           {toolbar}
-          <button
+          {printable && <button
             type="button"
             onClick={() => window.print()}
             className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
             <Printer size={14} /> Exportar PDF
-          </button>
+          </button>}
           {exportRows && exportFilename && exportRows.length > 0 && (
             <button
               type="button"

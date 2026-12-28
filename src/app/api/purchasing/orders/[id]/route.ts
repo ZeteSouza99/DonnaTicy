@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PurchaseOrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { handleApiError, NotFoundError, ValidationError, ForbiddenError } from "@/lib/errors";
+import { handleApiError, NotFoundError, ValidationError } from "@/lib/errors";
 import { updatePurchaseOrderStatusSchema } from "@/schemas/purchasing";
 import { createAuditLog, getClientIp } from "@/lib/audit";
 
@@ -20,7 +20,6 @@ const PO_TRANSITIONS: Record<PurchaseOrderStatus, PurchaseOrderStatus[]> = {
   CANCELLED: [],
 };
 
-const APPROVAL_ROLES = ["SUPER_ADMIN", "STORE_MANAGER"] as const;
 
 export async function GET(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
@@ -68,18 +67,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
       );
     }
 
-    if (status === "APPROVED" && !APPROVAL_ROLES.includes(session.role as (typeof APPROVAL_ROLES)[number])) {
-      throw new ForbiddenError("Apenas administradores ou gerentes podem aprovar pedidos de compra.");
-    }
 
-    const data: Record<string, unknown> = { status };
-    if (input.notes !== undefined) data.notes = input.notes;
-    if (status === "APPROVED") {
-      data.approvedById = session.sub;
-      data.approvedAt = new Date();
-    }
+    const data = {
+      status,
+      ...(input.notes !== undefined && { notes: input.notes }),
+      ...(status === "APPROVED" && { approvedById: session.sub, approvedAt: new Date() }),
+    };
 
-    const purchaseOrder = await prisma.purchaseOrder.update({ where: { id }, data });
+    const purchaseOrder = await prisma.purchaseOrder.update({ where: { id, status: existing.status, deletedAt: null }, data });
 
     await createAuditLog(
       { session, ipAddress: getClientIp(request) },
@@ -110,7 +105,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
       );
     }
 
-    await prisma.purchaseOrder.update({ where: { id }, data: { deletedAt: new Date() } });
+    await prisma.purchaseOrder.update({ where: { id, status: "DRAFT", deletedAt: null }, data: { deletedAt: new Date() } });
 
     await createAuditLog(
       { session, ipAddress: getClientIp(request) },

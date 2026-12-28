@@ -55,7 +55,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const returnReq = await runIdempotent(session.sub, "returns", request.headers.get("Idempotency-Key"), input, async (tx) => {
       const order = await lockOrder(tx, input.orderId);
-      if (order.status === "CANCELLED" || order.status === "PENDING_PAYMENT") {
+      if (order.status === "CANCELLED" || order.status === "PENDING_PAYMENT" || (order.payOnDelivery && !order.paidAt)) {
         throw new ConflictError("Somente pedidos pagos podem receber devolução.");
       }
       const customer = await tx.customer.findFirst({

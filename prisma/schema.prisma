@@ -452,6 +452,8 @@ enum DiscountApprovalStatus {
 // ============================================================================
 
 model User {
+  /// TRUE apenas para a conta que pode entrar nesta instalação. NULL preserva usuários históricos.
+  primaryAdmin   Boolean?  @unique @map("primary_admin")
   id             String    @id @default(cuid()) @map("id")
   email          String    @unique @map("email")
   username       String?   @unique @map("username")
@@ -569,6 +571,94 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+model StockLot {
+  id String @id @default(cuid())
+  variantId String @map("variant_id")
+  locationId String @map("location_id")
+  code String
+  expiresOn DateTime @db.Date @map("expires_on")
+  quantity Int
+  variant ProductVariant @relation(fields:[variantId],references:[id])
+  location Location @relation(fields:[locationId],references:[id])
+  allocations LotAllocation[]
+  @@unique([variantId,locationId,code,expiresOn])
+  @@index([expiresOn])
+  @@map("stock_lots")
+}
+
+model LotAllocation {
+  id String @id @default(cuid())
+  movementId String @map("movement_id")
+  lotId String @map("lot_id")
+  quantity Int
+  movement StockMovement @relation(fields:[movementId],references:[id])
+  lot StockLot @relation(fields:[lotId],references:[id])
+  @@unique([movementId,lotId])
+  @@map("lot_allocations")
+}
+
+model CashOpening {
+  revision Int @default(0)
+  shift      Int      @default(1)
+  movements  CashMovement[]
+  sales      Order[]
+  id         String   @id @default(cuid())
+  day        String
+  locationId String   @map("location_id")
+  location   Location @relation(fields: [locationId], references: [id])
+  actorId    String   @map("actor_id")
+  amount     Decimal  @db.Decimal(12, 2)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([day, locationId, shift])
+  @@map("cash_openings")
+}
+
+model CashClosing {
+  revision Int @default(0)
+  shift Int @default(1)
+  id String @id @default(cuid())
+  day String
+  locationId String @map("location_id")
+  location Location @relation(fields:[locationId],references:[id])
+  actorId String @map("actor_id")
+  expected Json
+  counted Json
+  reason String
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([day,locationId,shift,revision])
+  @@map("cash_closings")
+}
+
+model CashMovement {
+  id        String @id @default(cuid())
+  openingId String @map("opening_id")
+  opening   CashOpening @relation(fields: [openingId], references: [id])
+  kind      String
+  amount    Decimal @db.Decimal(12, 2)
+  reason    String
+  actorId   String @map("actor_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([openingId])
+  @@map("cash_movements")
+}
+
+model RetailRestock {
+  id String @id @default(cuid())
+  variantId String @map("variant_id")
+  locationId String @map("location_id")
+  supplierId String @map("supplier_id")
+  variant ProductVariant @relation(fields:[variantId],references:[id])
+  supplier Supplier @relation(fields:[supplierId],references:[id])
+  location Location @relation(fields:[locationId],references:[id])
+  quantity Int
+  received Int @default(0)
+  status String @default("DRAFT")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([variantId,locationId,status])
+  @@map("retail_restocks")
+}
+
 model Setting {
   id        String   @id @default(cuid()) @map("id")
   key       String   @unique @map("key")
@@ -615,7 +705,15 @@ model Line {
   @@map("lines")
 }
 
+enum StockGroup {
+  APPAREL
+  SUPPLEMENT
+  OTHER
+}
+
 model Category {
+  stockGroup StockGroup @default(OTHER) @map("stock_group")
+  simpleByDefault Boolean @default(false) @map("simple_by_default")
   id        String    @id @default(cuid()) @map("id")
   name      String    @map("name")
   code      String    @unique @map("code")
@@ -631,6 +729,7 @@ model Category {
 }
 
 model Color {
+  photos ProductPhoto[]
   id        String   @id @default(cuid()) @map("id")
   name      String   @map("name")
   code      String   @unique @map("code")
@@ -664,6 +763,12 @@ model Size {
 // ============================================================================
 
 model Product {
+  /// Aparece na loja online (/loja). Só publica quem tem foto e saldo.
+  onlineVisible Boolean @default(false) @map("online_visible")
+  onlineDescription String? @map("online_description")
+  photos ProductPhoto[]
+  simple Boolean @default(false)
+  saleUnit String @default("UN") @map("sale_unit")
   id           String      @id @default(cuid()) @map("id")
   code         String      @unique @map("code")
   name         String      @map("name")
@@ -702,7 +807,28 @@ model Product {
   @@map("products")
 }
 
+/// Foto da loja online. Guardada no banco, já reduzida para WebP, porque o deploy não tem armazenamento de arquivos.
+model ProductPhoto {
+  id String @id @default(cuid())
+  productId String @map("product_id")
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Cor mostrada na foto; NULL quando serve para todas.
+  colorId String? @map("color_id")
+  color Color? @relation(fields: [colorId], references: [id], onDelete: SetNull)
+  large Bytes
+  small Bytes
+  credit String?
+  sortOrder Int @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([productId, sortOrder])
+  @@map("product_photos")
+}
+
 model ProductVariant {
+  lots StockLot[]
+  restocks RetailRestock[]
+  flavor String? @map("flavor")
+  receiptPackages ReceiptPackage[]
   id             String    @id @default(cuid()) @map("id")
   productId      String    @map("product_id")
   sku            String    @unique @map("sku")
@@ -742,6 +868,10 @@ model ProductVariant {
 // ============================================================================
 
 model Location {
+  lots StockLot[]
+  cashClosings CashClosing[]
+  cashOpenings CashOpening[]
+  restocks RetailRestock[]
   id        String       @id @default(cuid()) @map("id")
   name      String       @map("name")
   code      String       @unique @map("code")
@@ -789,6 +919,7 @@ model StockPosition {
 }
 
 model StockMovement {
+  lotAllocations LotAllocation[]
   id             String              @id @default(cuid()) @map("id")
   variantId      String              @map("variant_id")
   fromLocationId String?             @map("from_location_id")
@@ -827,6 +958,7 @@ model StockReservation {
 }
 
 model InventoryCount {
+  appliedAt DateTime? @map("applied_at")
   id            String    @id @default(cuid()) @map("id")
   locationId    String    @map("location_id")
   startedAt     DateTime  @map("started_at")
@@ -845,6 +977,7 @@ model InventoryCount {
 }
 
 model InventoryCountItem {
+  positionVersion DateTime? @map("position_version")
   id               String @id @default(cuid()) @map("id")
   inventoryCountId String @map("inventory_count_id")
   variantId        String @map("variant_id")
@@ -915,6 +1048,7 @@ model ProductBom {
 }
 
 model Supplier {
+  restocks RetailRestock[]
   id            String       @id @default(cuid()) @map("id")
   type          SupplierType @map("type")
   companyName   String       @map("company_name")
@@ -1192,7 +1326,31 @@ model CartItem {
   @@map("cart_items")
 }
 
+/// Fila da impressora da loja: o serviço local busca, imprime e confirma cada ficha.
+model PrintJob {
+  id String @id @default(cuid())
+  orderId String @unique @map("order_id")
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// PENDING, SENT (entregue ao serviço), PRINTED ou FAILED.
+  status String @default("PENDING")
+  attempts Int @default(0)
+  sentAt DateTime? @map("sent_at")
+  printedAt DateTime? @map("printed_at")
+  error String?
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([status, createdAt])
+  @@map("print_jobs")
+}
+
 model Order {
+  /// Código secreto do link de acompanhamento de um pedido da loja online.
+  publicToken String? @unique @map("public_token")
+  /// Momento em que a compradora informou ter feito o Pix (não é confirmação do banco).
+  pixReportedAt DateTime? @map("pix_reported_at")
+  printJob PrintJob?
+  cashOpeningId String? @map("cash_opening_id")
+  cashOpening CashOpening? @relation(fields: [cashOpeningId], references: [id])
+  payOnDelivery Boolean @default(false) @map("pay_on_delivery")
   id              String          @id @default(cuid()) @map("id")
   code            String          @unique @map("code")
   channel         OrderChannel    @map("channel")
@@ -1391,11 +1549,17 @@ model PaymentTransaction {
 }
 
 model FinancialEntry {
+  sourceInvoiceId String? @map("source_invoice_id")
+  sourceInvoice Invoice? @relation("ImportedPayables",fields:[sourceInvoiceId],references:[id])
+  installment Int?
+  @@unique([sourceInvoiceId,installment])
   id             String             @id @default(cuid()) @map("id")
   type           FinancialEntryType @map("type")
   category       String             @map("category")
   description    String             @map("description")
   orderId        String?            @map("order_id")
+  invoiceId      String?            @unique @map("invoice_id")
+  invoice        Invoice?           @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   cancellationOrderId String?        @unique @map("cancellation_order_id")
   locationId     String?            @map("location_id")
   amount         Decimal            @db.Decimal(12, 2) @map("amount")
@@ -1551,6 +1715,7 @@ model LoyaltyTransaction {
 }
 
 model AutomationTrigger {
+  lastEvaluatedAt DateTime? @map("last_evaluated_at")
   id                  String                  @id @default(cuid()) @map("id")
   name                String                  @map("name")
   description         String?                 @map("description")
@@ -1601,7 +1766,21 @@ model AutomationExecution {
 // NOTAS FISCAIS DE ENTRADA (compra) — preserva dados fiscais da planilha
 // ============================================================================
 
+model ReceiptPackage {
+  supplierDocument String @map("supplier_document")
+  code String
+  unit String
+  description String
+  factor Int
+  variantId String @map("variant_id")
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  @@id([supplierDocument, code, unit, description])
+  @@map("receipt_packages")
+}
+
 model Invoice {
+  installmentEntries FinancialEntry[] @relation("ImportedPayables")
+  billingSchedule Json? @map("billing_schedule")
   id            String   @id @default(cuid()) @map("id")
   number        String   @map("number")
   series        String?  @map("series")
@@ -1623,12 +1802,17 @@ model Invoice {
   supplier Supplier?     @relation(fields: [supplierId], references: [id])
   items    InvoiceItem[]
 
-  @@unique([number, supplierName])
+  accessKey String? @unique @map("access_key")
+  payable FinancialEntry?
+
+  @@unique([supplierId, series, number])
+  @@index([supplierName, number])
   @@index([issueDate])
   @@map("invoices")
 }
 
 model InvoiceItem {
+  previousUnitCost Decimal? @db.Decimal(12,4) @map("previous_unit_cost")
   id              String   @id @default(cuid()) @map("id")
   invoiceId       String   @map("invoice_id")
   variantId       String?  @map("variant_id")

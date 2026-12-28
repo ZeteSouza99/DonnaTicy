@@ -1,6 +1,7 @@
 "use client";
+import { useRemoteLoad } from "@/hooks/use-remote-load";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { Truck, RotateCcw } from "lucide-react";
 import { clientFetch } from "@/lib/client-fetch";
 import { DataTable } from "@/components/ui/data-table";
@@ -45,30 +46,28 @@ export default function LogisticaPage(): React.ReactNode {
   const [tab, setTab] = useState<"shipments" | "returns">("shipments");
   const [shipments, setShipments] = useState<PaginatedResponse<Shipment> | null>(null);
   const [returns, setReturns] = useState<PaginatedResponse<ReturnRequest> | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadRemote = useCallback(async (signal: AbortSignal) => {
     try {
       const params = new URLSearchParams({ page: String(page), limit: "20" });
       if (tab === "shipments") {
-        const data = await clientFetch<PaginatedResponse<Shipment>>(`/api/logistics/shipments?${params}`);
+        const data = await clientFetch<PaginatedResponse<Shipment>>(`/api/logistics/shipments?${params}`, { signal });
+        setError(null);
         setShipments(data);
       } else {
-        const data = await clientFetch<PaginatedResponse<ReturnRequest>>(`/api/logistics/returns?${params}`);
+        const data = await clientFetch<PaginatedResponse<ReturnRequest>>(`/api/logistics/returns?${params}`, { signal });
+        setError(null);
         setReturns(data);
       }
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Erro ao carregar dados.");
-    } finally {
-      setIsLoading(false);
     }
   }, [tab, page]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const { loading: isLoading, refresh: fetchData } = useRemoteLoad(loadRemote);
 
   const shipmentColumns = [
     { key: "order", label: "Pedido", render: (s: Shipment) => s.order.code },

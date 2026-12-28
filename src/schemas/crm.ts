@@ -10,7 +10,9 @@ export const createLoyaltyTransactionSchema = z.object({
   type: z.enum(["EARN", "REDEEM", "EXPIRE", "ADJUST", "BONUS"]),
   description: z.string().optional(),
   orderId: z.string().optional(),
-});
+}).refine(({ type, points }) => type === "ADJUST" ||
+  ((type === "REDEEM" || type === "EXPIRE") ? points < 0 : points > 0),
+{ path: ["points"], message: "O sinal dos pontos deve corresponder ao tipo de lançamento." });
 
 export type CreateLoyaltyTransactionInput = z.infer<typeof createLoyaltyTransactionSchema>;
 

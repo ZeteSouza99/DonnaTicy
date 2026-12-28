@@ -1,9 +1,10 @@
+import { runIdempotent } from "@/services/idempotency-service";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { handleApiError, NotFoundError } from "@/lib/errors";
+import { ConflictError, handleApiError, NotFoundError } from "@/lib/errors";
 import { createLoyaltyTransactionSchema } from "@/schemas/crm";
-import { createAuditLog, getClientIp } from "@/lib/audit";
+import { createAuditLogTx, getClientIp } from "@/lib/audit";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -41,13 +42,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const body = await request.json();
     const input = createLoyaltyTransactionSchema.parse(body);
 
-    // FK validation
-    const customer = await prisma.customer.findFirst({
-      where: { id: input.customerId, deletedAt: null },
-    });
-    if (!customer) throw new NotFoundError("Cliente");
-
-    const transaction = await prisma.$transaction(async (tx) => {
+    const transaction = await runIdempotent(session.sub, "loyalty", request.headers.get("Idempotency-Key"), input, async tx => {
+      const updated = await tx.customer.updateMany({
+        where: { id: input.customerId, deletedAt: null, ...(input.points < 0 && { loyaltyPoints: { gte: -input.points } }) },
+        data: { loyaltyPoints: { increment: input.points } },
+      });
+      if (!updated.count) {
+        if (!await tx.customer.count({ where: { id: input.customerId, deletedAt: null } })) throw new NotFoundError("Cliente");
+        throw new ConflictError("Saldo de pontos insuficiente.");
+      }
       const loyaltyTx = await tx.loyaltyTransaction.create({
         data: {
           customerId: input.customerId,
@@ -59,22 +62,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         },
       });
 
-      await tx.customer.update({
-        where: { id: input.customerId },
-        data: { loyaltyPoints: { increment: input.points } },
-      });
-
+      await createAuditLogTx(tx, { session, ipAddress: getClientIp(request) }, "CREATE", "LoyaltyTransaction",
+        loyaltyTx.id, { customerId: input.customerId, points: input.points, type: input.type });
       return loyaltyTx;
     });
-
-    await createAuditLog(
-      { session, ipAddress: getClientIp(request) },
-      "CREATE",
-      "LoyaltyTransaction",
-      transaction.id,
-      { customerId: input.customerId, points: input.points, type: input.type },
-    );
-
     return NextResponse.json(transaction, { status: 201 });
   } catch (error) {
     return handleApiError(error);
