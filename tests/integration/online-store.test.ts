@@ -170,6 +170,13 @@ describe("vitrine", () => {
     expect(metadata.exif).toBeUndefined();
     expect((await show()).status).toBe(200);
   });
+  it("não oferece unidades de lote vencido, que a reserva recusaria", async () => {
+    const lot = { variantId: fixture.variant.id, locationId: fixture.location.id, quantity: 9 };
+    await prisma.stockLot.create({ data: { ...lot, code: "VENCIDO", expiresOn: new Date("2020-01-01") } });
+    expect((await getStoreProducts())[0].available).toBe(1);
+    expect((await buy(orderInput(2))).status).toBe(400);
+    expect((await buy(orderInput(1))).status).toBe(201);
+  });
   it("mostra o saldo livre e esconde cor esgotada", async () => {
     await prisma.stockPosition.updateMany({ data: { quantity: 4, reservedQty: 3 } });
     expect((await getStoreProducts())[0]).toMatchObject({ available: 1, colors: [{ name: "Preto" }] });

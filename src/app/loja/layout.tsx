@@ -28,13 +28,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
     <div className={`loja ${archivo.variable}`}>
       <StoreHeader />
       <main id="conteudo">
-        {settings.enabled ? children : (
-          <section className="loja-aviso">
-            <h1>A loja abre em breve</h1>
-            <p>Estamos arrumando as araras. Enquanto isso, veja as novidades no Instagram.</p>
-            <a className="loja-botao" href="https://www.instagram.com/donnaticy">Abrir @donnaticy</a>
-          </section>
-        )}
+        {children}
       </main>
       <StoreFooter whatsapp={settings.whatsapp} />
     </div>

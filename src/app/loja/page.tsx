@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { StoreGate } from "@/components/loja/store-gate";
 import { Showcase } from "@/components/loja/showcase";
 import { formatBRL } from "@/lib/format";
 import { getStoreProducts, getStoreSettings } from "@/services/online-catalog-service";
@@ -7,7 +8,7 @@ export default async function StorePage(): Promise<React.JSX.Element> {
   await connection();
   const [products, settings] = await Promise.all([getStoreProducts(), getStoreSettings()]);
   return (
-    <>
+    <StoreGate>
       <section className="loja-capa">
         <svg width="0" height="0" aria-hidden="true">
           <clipPath id="margem" clipPathUnits="objectBoundingBox">
@@ -26,6 +27,6 @@ export default async function StorePage(): Promise<React.JSX.Element> {
         <div className="loja-capa-foto" />
       </section>
       <Showcase products={products} />
-    </>
+    </StoreGate>
   );
 }

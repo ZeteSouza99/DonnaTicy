@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { formatBRL } from "@/lib/format";
-import { MAX_UNITS_PER_ITEM } from "@/lib/online-store";
+import { MAX_BAG_ITEMS, MAX_UNITS_PER_ITEM } from "@/lib/online-store";
 import type { StoreProduct } from "@/services/online-catalog-service";
 import { addToBag, useBag } from "./bag";
 import { ProductPhoto } from "./product-photo";
@@ -18,6 +18,7 @@ export function ProductDetail({ product, deliveryFee }: { product: StoreProduct;
   const [photoId, setPhotoId] = useState(product.photos[0].id);
   const [missingSize, setMissingSize] = useState(false);
   const [added, setAdded] = useState(false);
+  const [bagFull, setBagFull] = useState(false);
 
   const sizes = product.variants.filter((variant) => variant.colorId === colorId);
   // Uma única opção (tamanho único) já vem escolhida.
@@ -41,8 +42,9 @@ export function ProductDetail({ product, deliveryFee }: { product: StoreProduct;
 
   function add(): void {
     if (!chosen) { setMissingSize(true); return; }
-    addToBag(chosen.id, max);
-    setAdded(true);
+    const fits = addToBag(chosen.id, max);
+    setAdded(fits);
+    setBagFull(!fits);
   }
 
   return (
@@ -93,6 +95,7 @@ export function ProductDetail({ product, deliveryFee }: { product: StoreProduct;
           <button type="button" className="loja-botao loja-botao-largo" onClick={add} disabled={full}>
             {full ? "Já está na sacola" : "Colocar na sacola"}
           </button>
+          {bagFull && <p role="alert" className="loja-erro">Sua sacola chegou a {MAX_BAG_ITEMS} peças diferentes. Feche este pedido antes de escolher mais.</p>}
           <p className="loja-adicionada" role="status">
             {(added || full) && <><span>Está na sua sacola.</span> <Link href="/loja/sacola">Fechar pedido</Link></>}
           </p>

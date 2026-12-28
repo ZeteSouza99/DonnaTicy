@@ -12,6 +12,7 @@ function parsePending(value: string | null): Pending | null {
 const endpoints = {
   orders: { path: "/api/orders", method: "POST" },
   exchanges: { path: "/api/sales/exchanges", method: "POST" },
+  online: { path: "/api/loja/pedidos", method: "POST" },
   cashMovement: { path: "/api/financial/closing", method: "PATCH" },
 } as const;
 

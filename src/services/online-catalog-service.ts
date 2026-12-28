@@ -1,6 +1,8 @@
 import { unstable_cache } from "next/cache";
 import type { Prisma } from "@prisma/client";
+import { storeDay } from "@/lib/date";
 import { prisma } from "@/lib/db";
+import { serverEnv } from "@/lib/env";
 import { variantSalePrice } from "@/lib/money";
 import { displayName, displaySize, onlineStoreSettingsSchema, type OnlineStoreSettings } from "@/lib/online-store";
 import { STORE_TAG } from "@/lib/store-cache";
@@ -49,10 +51,10 @@ export interface StoreProduct {
 }
 
 async function loadProducts(): Promise<StoreProduct[]> {
+  const today = new Date(`${storeDay(new Date(), serverEnv().APP_TIMEZONE)}T00:00:00Z`);
   const products = await prisma.product.findMany({
     where: sellableOnline,
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-    take: 300,
     select: {
       id: true, code: true, name: true, onlineDescription: true, basePrice: true,
       category: { select: { name: true, slug: true } },
@@ -68,6 +70,7 @@ async function loadProducts(): Promise<StoreProduct[]> {
             where: { location: { type: "STORE", isActive: true, deletedAt: null } },
             select: { quantity: true, reservedQty: true },
           },
+          lots: { where: { quantity: { gt: 0 }, expiresOn: { lt: today } }, select: { quantity: true } },
         },
       },
     },
@@ -79,7 +82,9 @@ async function loadProducts(): Promise<StoreProduct[]> {
       sizeId: variant.size.id,
       size: displaySize(variant.size.name),
       price: variantSalePrice(product.basePrice, variant.additionalCost),
-      available: variant.stockPositions.reduce((sum, position) => sum + position.quantity - position.reservedQty, 0),
+      // Mesma regra da reserva: unidade de lote vencido não é vendida.
+      available: Math.max(0, variant.stockPositions.reduce((sum, position) => sum + position.quantity - position.reservedQty, 0)
+        - variant.lots.reduce((sum, lot) => sum + lot.quantity, 0)),
     }));
     const inStock = new Set(variants.filter((variant) => variant.available > 0).map((variant) => variant.colorId));
     const colors = new Map(product.variants.filter((variant) => inStock.has(variant.color.id))

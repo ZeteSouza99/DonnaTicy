@@ -2,10 +2,11 @@
 
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
+import { MAX_BAG_ITEMS } from "@/lib/online-store";
 
 const bagSchema = z.array(z.object({
   variantId: z.string(), quantity: z.number().int().positive(),
-})).max(20);
+})).max(MAX_BAG_ITEMS);
 export type BagItem = z.infer<typeof bagSchema>[number];
 
 const KEY = "donnaticy.sacola";
@@ -37,12 +38,15 @@ export function saveBag(items: BagItem[]): void {
   window.dispatchEvent(new Event(EVENT));
 }
 
-export function addToBag(variantId: string, max: number): void {
+/** Devolve `false`, sem mexer na sacola, quando ela já tem o máximo de peças diferentes. */
+export function addToBag(variantId: string, max: number): boolean {
   const items = read();
   const current = items.find((item) => item.variantId === variantId);
+  if (!current && items.length >= MAX_BAG_ITEMS) return false;
   saveBag(current
     ? items.map((item) => item === current ? { ...item, quantity: Math.min(item.quantity + 1, max) } : item)
     : [...items, { variantId, quantity: 1 }]);
+  return true;
 }
 
 export function useBag(): BagItem[] {

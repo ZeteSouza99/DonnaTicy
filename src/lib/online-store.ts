@@ -40,6 +40,7 @@ export function isManausZip(zip: string): boolean {
 }
 
 export const MAX_UNITS_PER_ITEM = 5;
+export const MAX_BAG_ITEMS = 20;
 
 export const onlineOrderSchema = z.object({
   name: z.string().trim().min(3, "Informe seu nome completo.").max(120),
@@ -57,7 +58,7 @@ export const onlineOrderSchema = z.object({
   items: z.array(z.object({
     variantId: z.string().min(1).max(60),
     quantity: z.number().int().min(1).max(MAX_UNITS_PER_ITEM),
-  })).min(1, "Sua sacola está vazia.").max(20)
+  })).min(1, "Sua sacola está vazia.").max(MAX_BAG_ITEMS)
     .refine((items) => new Set(items.map((item) => item.variantId)).size === items.length, "Peça repetida na sacola."),
   /** Total mostrado na tela; se o preço mudou, a compradora confere antes de pagar. */
   expectedTotal: z.number().nonnegative(),

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { StoreGate } from "@/components/loja/store-gate";
 import { ProductDetail } from "@/components/loja/product-detail";
 import { formatBRL } from "@/lib/format";
 import { photoUrl } from "@/lib/online-store";
@@ -30,9 +31,9 @@ export default async function ProductPage({ params }: PageProps): Promise<React.
   if (!product) notFound();
   const settings = await getStoreSettings();
   return (
-    <div className="loja-peca">
+    <StoreGate><div className="loja-peca">
       <Link href="/loja#pecas" className="loja-voltar">Todas as peças</Link>
       <ProductDetail product={product} deliveryFee={settings.deliveryFee} />
-    </div>
+    </div></StoreGate>
   );
 }

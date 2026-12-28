@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { BagQuote } from "@/app/api/loja/sacola/route";
 import { useApiQuery } from "@/hooks/use-api-query";
-import { ApiError, clientFetch } from "@/lib/client-fetch";
+import { useCheckoutOperation } from "@/hooks/use-checkout-operation";
+import { ApiError } from "@/lib/client-fetch";
 import { formatBRL } from "@/lib/format";
 import { fromCents, toCents } from "@/lib/money";
 import { onlineOrderSchema, productPath } from "@/lib/online-store";
@@ -42,8 +43,32 @@ export function Checkout(): React.JSX.Element {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  // Repetir o envio do mesmo pedido após uma queda de internet não cria outro.
-  const attempt = useRef({ payload: "", key: "" });
+  // Sem resposta do servidor, o pedido pode já existir: o reenvio usa os mesmos dados e não cria outro.
+  const operation = useCheckoutOperation("cliente", "online");
+
+  async function send(input?: unknown): Promise<void> {
+    setFailure(null);
+    setSending(true);
+    try {
+      const order = await operation.submit<{ token: string }>(input);
+      router.push(`/loja/pedido/${order.token}`);
+      saveBag([]);
+    } catch (error) {
+      setFailure(error instanceof ApiError && error.status < 500 ? error.message : null);
+      setSending(false);
+      quote.refresh();
+    }
+  }
+
+  if (operation.pending && !sending) {
+    return (
+      <section className="loja-aviso">
+        <h1>Falta confirmar seu pedido</h1>
+        <p role="alert">{failure ?? "A internet falhou bem na hora do envio. Toque abaixo para continuar: o pedido não será duplicado."}</p>
+        <button type="button" className="loja-botao" onClick={() => void send()}>Continuar meu pedido</button>
+      </section>
+    );
+  }
 
   if (bag.length === 0) {
     return (
@@ -85,7 +110,7 @@ export function Checkout(): React.JSX.Element {
     if (errors[name]) setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => field !== name)));
   }
 
-  async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+  function submit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (sending) return;
     const form = event.currentTarget;
@@ -111,23 +136,7 @@ export function Checkout(): React.JSX.Element {
       return;
     }
     setErrors({});
-    setFailure(null);
-    setSending(true);
-    const payload = JSON.stringify(input);
-    if (attempt.current.payload !== payload) attempt.current = { payload, key: crypto.randomUUID() };
-    try {
-      const order = await clientFetch<{ token: string }>("/api/loja/pedidos", {
-        method: "POST", headers: { "Idempotency-Key": attempt.current.key }, body: input,
-      });
-      router.push(`/loja/pedido/${order.token}`);
-      saveBag([]);
-    } catch (error) {
-      setFailure(error instanceof ApiError && error.status < 500
-        ? error.message
-        : "Não conseguimos enviar o pedido. Confira sua internet e toque de novo: ele não será duplicado.");
-      setSending(false);
-      quote.refresh();
-    }
+    void send(input);
   }
 
   return (
