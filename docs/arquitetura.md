@@ -77,6 +77,10 @@ O schema está em [prisma/schema.prisma](../prisma/schema.prisma) e as migraçõ
 
 `npm run build` não aplica migrações. Em produção a Vercel executa `db:deploy` antes de compilar. Em prévia é necessário preparar o banco correspondente.
 
+## Loja online
+
+A vitrine pública fica em `/loja`, no mesmo projeto e banco do ERP. Regras, publicação e impressão estão em [loja-online.md](./loja-online.md).
+
 ## Fora do Next.js
 
 - [print-service/](../print-service/) é um servidor Express que roda no computador do caixa, em `127.0.0.1:15555`, e envia ESC/POS para a impressora térmica. O PDV só o chama quando `NEXT_PUBLIC_FEATURE_RECEIPT_PRINTING` é `true`. Se o serviço estiver indisponível antes do envio, o comprovante abre no navegador. Após um envio sem confirmação, o caixa oferece reimpressão explícita.

@@ -145,7 +145,9 @@ export async function updateOrderStatus(
   // Retry de cancelamento é idempotente: preserva data, auditoria e todos os efeitos.
   if (order.status === "CANCELLED" && input.status === "CANCELLED") return order;
   const dispatchUnpaid = order.payOnDelivery && order.status === "PENDING_PAYMENT" && input.status === "PICKING";
-  if (!dispatchUnpaid && !VALID_TRANSITIONS[order.status].includes(input.status)) {
+  // Pedido do site em Manaus vai direto da separação para o motoboy, sem etapas de transportadora.
+  const localDelivery = order.publicToken !== null && order.status === "PICKING" && input.status === "OUT_FOR_DELIVERY";
+  if (!dispatchUnpaid && !localDelivery && !VALID_TRANSITIONS[order.status].includes(input.status)) {
     throw new ValidationError(`Transição de status inválida: ${order.status} → ${input.status}.`);
   }
 
@@ -210,6 +212,8 @@ export async function updateOrderStatus(
   const receivedAtDelivery = input.status === "DELIVERED" && order.payOnDelivery && !order.paidAt;
   if (receivedAtDelivery || (input.status === "PAID" && order.status === "PENDING_PAYMENT")) {
     await confirmPayment(tx, order, now);
+    // Pix confirmado sem a compradora avisar: a ficha de separação ainda precisa sair.
+    if (order.publicToken) await tx.printJob.upsert({ where: { orderId: id }, create: { orderId: id }, update: {} });
   }
 
   if (input.status === "PICKING" && order.locationId && order.channel !== "STORE") {
@@ -244,7 +248,7 @@ export async function updateOrderStatus(
     data: {
       status: input.status,
       ...((input.status === "PAID" || receivedAtDelivery) && { paidAt: now }),
-      ...(input.status === "SHIPPED" && { shippedAt: now }),
+      ...((input.status === "SHIPPED" || localDelivery) && { shippedAt: now }),
       ...(input.status === "DELIVERED" && { deliveredAt: now }),
       ...(input.status === "CANCELLED" && { cancelledAt: now, cancelReason: input.cancelReason }),
     },

@@ -4,7 +4,10 @@ const fs = require('fs')
 const path = require('path')
 const { buildSaleReceipt } = require('./receipt-builder')
 const { buildProductLabels, buildLabelStrip } = require('./label-builder')
-const { printRaw } = require('./win-print')
+const winPrint = require('./win-print')
+const { OnlineQueue } = require('./online-queue')
+
+const printRaw = (printer, buffer) => winPrint.printRaw(printer, buffer)
 
 // config.json (criado pelo install.bat) ou variáveis de ambiente, que têm prioridade.
 function loadConfig() {
@@ -29,6 +32,12 @@ const config = loadConfig()
 const PRINTER_NAME = config.printerName
 const ALLOWED_ORIGINS = config.allowedOrigins
 
+// Arquivo próprio, ao lado do config.json: o instalador regrava só a configuração dele.
+const onlineQueue = new OnlineQueue({
+  file: path.join(path.dirname(process.env.DONNATICY_PRINT_CONFIG || path.join(__dirname, 'config.json')), 'online.json'),
+  print: (buffer) => printRaw(PRINTER_NAME, buffer),
+})
+
 const app = express()
 
 // Chrome pede autorização explícita (Private Network Access) para um site acessar o loopback.
@@ -51,7 +60,17 @@ app.use(express.json())
 
 app.get('/status', (_req, res) => {
   res.json({ status: 'online', printer: PRINTER_NAME, service: 'donnaticy-print',
-    version: require('./package.json').version, installationId: config.installationId })
+    version: require('./package.json').version, installationId: config.installationId, onlineOrders: onlineQueue.status() })
+})
+
+// O endereço vem do cabeçalho Origin, já conferido acima: uma página não aponta a impressora para outro site.
+app.post('/connect', (req, res) => {
+  const token = req.body && req.body.token
+  if (!req.headers.origin || typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) {
+    return res.status(400).json({ error: 'Conexão inválida' })
+  }
+  onlineQueue.connect(req.headers.origin, token)
+  res.json({ success: true })
 })
 
 app.post('/print', async (req, res) => {
@@ -93,6 +112,7 @@ app.post('/print', async (req, res) => {
 const PORT = process.env.PORT || 15555
 
 if (require.main === module) app.listen(PORT, '127.0.0.1', () => {
+  onlineQueue.start()
   console.log(`\n  Donna Ticy Print Service`)
   console.log(`  ------------------------`)
   console.log(`  URL:        http://127.0.0.1:${PORT}`)
@@ -101,4 +121,4 @@ if (require.main === module) app.listen(PORT, '127.0.0.1', () => {
   console.log(`  Status:     http://127.0.0.1:${PORT}/status\n`)
 })
 
-module.exports = { app, loadConfig }
+module.exports = { app, loadConfig, onlineQueue }

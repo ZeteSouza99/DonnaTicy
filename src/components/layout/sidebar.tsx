@@ -24,6 +24,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
+  Globe,
   X
 } from "lucide-react";
 import { brand } from "@/lib/brand";
@@ -54,6 +55,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Catálogo", href: "/dashboard/catalogo", icon: Package, resource: "catalog" },
       { label: "Etiquetas", href: "/dashboard/catalogo/etiquetas", icon: Barcode, resource: "catalog" },
+      { label: "Loja online", href: "/dashboard/loja-online", icon: Globe, resource: "catalog" },
       { label: "Vendas", href: "/dashboard/vendas", icon: ShoppingCart, resource: "orders" },
       { label: "Clientes", href: "/dashboard/clientes", icon: Users, resource: "customers" },
     ],

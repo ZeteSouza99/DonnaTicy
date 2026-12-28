@@ -7,3 +7,6 @@ export const brand = {
   tagline: process.env.NEXT_PUBLIC_BRAND_TAGLINE ?? "Sistema de gestão para moda e operação digital",
   logo: process.env.NEXT_PUBLIC_BRAND_LOGO ?? "/donnaticy-logo.png",
 } as const;
+
+/** Endereço público da loja online: nele, a página inicial é a vitrine, e não o ERP. */
+export const STORE_HOST = process.env.NEXT_PUBLIC_STORE_HOST || "donnaticyonline.vercel.app";

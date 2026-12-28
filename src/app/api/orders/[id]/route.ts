@@ -1,4 +1,5 @@
 import { z } from "@/lib/zod";
+import { refreshPrintQueue } from "@/lib/store-cache";
 import { lockOrder } from "@/services/order-lock";
 import { ConflictError } from "@/lib/errors";
 import { createAuditLogTx } from "@/lib/audit";
@@ -139,6 +140,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     const updated = await prisma.$transaction((tx) =>
       updateOrderStatus(tx, { id, input, session, ipAddress: getClientIp(request) }),
     );
+    if (updated.publicToken) refreshPrintQueue();
 
     return NextResponse.json(updated);
   } catch (error) {

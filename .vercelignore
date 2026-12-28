@@ -22,6 +22,7 @@ print-service/*
 !print-service/receipt-layout.d.ts
 !print-service/label-layout.js
 !print-service/label-layout.d.ts
+!print-service/order-ticket.d.ts
 
 # Dependências, caches e logs são recriados no ambiente de build.
 node_modules

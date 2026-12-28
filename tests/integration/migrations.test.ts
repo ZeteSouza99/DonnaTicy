@@ -36,7 +36,7 @@ async function withDatabase(run: (client: Client, url: string) => Promise<void>)
 async function assertSchema(client: Client, url: string) {
   await runPrisma(["migrate", "diff", "--from-config-datasource", "--to-schema=prisma/schema.prisma", "--exit-code"], url);
   const tables = await client.query(`SELECT count(*)::int AS count FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`);
-  expect(tables.rows[0].count).toBe(59);
+  expect(tables.rows[0].count).toBe(61);
   const indexes = await client.query(`
     SELECT count(*)::int AS count FROM pg_index i
     JOIN pg_class c ON c.oid = i.indexrelid
@@ -50,7 +50,7 @@ async function assertSchema(client: Client, url: string) {
     "0_init", "20260921000100_security_and_search", "20260921000200_order_cancellation",
     "20260926000100_auth_hardening", "20260926000200_money_decimal", "20261110000100_stock_position_checks", "20261114000100_operations_and_import_jobs", "20261114000200_user_login", "20261125000100_operational_integrity", "20261125000200_single_admin", "20261125000300_store_sales", "20261127000100_simple_products", "20261127000200_stock_groups", "20261127000300_stock_flavors", "20261127000400_store_workflows",
     "20261127000500_cash_openings", "20261127000600_cash_shifts",
-    "20261127000700_reopen_daily_cash",
+    "20261127000700_reopen_daily_cash", "20261228000100_online_store",
   ]);
 }
 

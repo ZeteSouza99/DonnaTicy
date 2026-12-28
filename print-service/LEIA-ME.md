@@ -4,6 +4,8 @@ Versao 1.3.1: na bobina de 80 mm, imprime duas etiquetas por linha, com 3 mm liv
 
 No ERP, abra **Configuracoes > Impressao** e baixe o ZIP para Windows x64. Extraia o pacote e execute **INSTALAR.cmd** na conta do caixa. O instalador preserva a configuracao. Sem o servico atualizado, o site abre a tira no navegador; nesse modo o tamanho do papel e o corte dependem do driver.
 
+Versao 1.4.0: busca e imprime sozinho os pedidos da loja online. Depois de instalar, abra **Loja online** no ERP, neste computador, e clique em **Conectar esta impressora**. A conexao fica em `online.json`, ao lado do `config.json`, e vale para os proximos inicios. O servico consulta o site a cada 15 segundos enquanto o computador estiver ligado. Se a impressora falhar, a ficha continua na fila e uma nova tentativa ocorre depois de 90 segundos; a segunda via sai identificada.
+
 ## No computador da cliente
 
 1. Entre no Windows com a conta usada no caixa. Use Windows 10/11 x64 (Intel/AMD).

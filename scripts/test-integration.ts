@@ -106,8 +106,9 @@ async function main(): Promise<void> {
       }finally{server.kill();}
       return;
     }
-    if (process.argv.includes("--preview")) {
-      await runNode(["--import", "tsx", resolve("scripts/preview-fixture.ts")], env);
+    const store = process.argv.includes("--preview-loja");
+    if (store || process.argv.includes("--preview")) {
+      await runNode(["--import", "tsx", resolve(store ? "scripts/loja-demo/seed.ts" : "scripts/preview-fixture.ts")], env);
       await runNode([resolve("node_modules/next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", "3100"], {
         ...env, NODE_ENV: "development", NEXT_BUILD_DIR: ".next-preview", NEXT_PUBLIC_FEATURE_RECEIPT_PRINTING: "false",
       });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
+import { STORE_HOST } from "@/lib/brand";
 import { canAccessPath } from "@/lib/permissions";
 import {
   REQUEST_ID_HEADER,
@@ -8,7 +9,7 @@ import {
   resolveRequestId,
 } from "@/lib/request-context";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/logout", "/api/health", "/api/maintenance"];
+const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/logout", "/api/health", "/api/maintenance", "/loja", "/api/loja", "/api/print-agent"];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -47,6 +48,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   };
   const deny = (status: 401 | 403, message: string, code: string): NextResponse =>
     reply(NextResponse.json({ error: { message, code, requestId } }, { status }));
+
+  if (pathname === "/" && request.headers.get("host") === STORE_HOST) {
+    return reply(NextResponse.redirect(new URL("/loja", request.url)));
+  }
 
   if (isPublicPath(pathname) || pathname.startsWith("/_next") || pathname.startsWith("/favicon")) {
     return forward();

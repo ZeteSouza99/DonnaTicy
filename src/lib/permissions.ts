@@ -47,6 +47,7 @@ export function actionForMethod(method: string): Action {
 const API_PREFIX_TO_RESOURCE: ReadonlyArray<readonly [string, Resource]> = [
   ["/api/settings", "settings"],
   ["/api/catalog", "catalog"],
+  ["/api/online-store", "catalog"],
   ["/api/inventory", "inventory"],
   ["/api/orders", "orders"],
   ["/api/sales", "orders"],
@@ -64,6 +65,7 @@ const API_PREFIX_TO_RESOURCE: ReadonlyArray<readonly [string, Resource]> = [
 
 const PAGE_PREFIX_TO_RESOURCE: ReadonlyArray<readonly [string, Resource]> = [
   ["/dashboard/catalogo", "catalog"],
+  ["/dashboard/loja-online", "catalog"],
   ["/dashboard/pendencias", "dashboard"],
   ["/dashboard/estoque", "inventory"],
   ["/dashboard/vendas", "orders"],

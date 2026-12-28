@@ -103,6 +103,24 @@ export async function checkPrintService(): Promise<string> {
   return result.printer;
 }
 
+export interface OnlineOrdersConnection { configured: boolean; connected: boolean; lastCheckAt: string | null; error: string | null }
+
+/** Situação da busca automática de pedidos do site; `null` quando o serviço instalado é anterior à versão 1.4.0. */
+export async function onlineOrdersConnection(): Promise<OnlineOrdersConnection | null> {
+  const response = await fetch(`${PRINT_SERVICE_URL}/status`, { cache: "no-store", signal: AbortSignal.timeout(5_000) });
+  if (!response.ok) throw new Error("O serviço de impressão recusou a conexão.");
+  return (await response.json()).onlineOrders ?? null;
+}
+
+/** Autoriza este computador a buscar e imprimir os pedidos do site, mesmo com o navegador fechado. */
+export async function connectOnlineOrders(token: string): Promise<void> {
+  const response = await fetch(`${PRINT_SERVICE_URL}/connect`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }), signal: AbortSignal.timeout(5_000),
+  });
+  if (response.status === 404) throw new Error("Atualize o serviço de impressão deste computador para a versão 1.4.0.");
+  if (!response.ok) throw new Error("O serviço de impressão não aceitou a conexão.");
+}
+
 /** Uma amostra local; não chama a API de pedidos, estoque ou pagamentos. */
 export async function printTestReceipt(): Promise<string> {
   const printer = await checkPrintService();

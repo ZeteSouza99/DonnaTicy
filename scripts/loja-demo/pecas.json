@@ -1,0 +1,1580 @@
+[
+ {
+  "code": "CONJUNTO-LEG-TOP-COMPRESSAO",
+  "name": "CONJUNTO LEG TOP COMPRESSÃO",
+  "category": "Conjunto",
+  "price": 139.99,
+  "variants": [
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Vinho",
+    "hex": "#7e0c0c",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Vinho",
+    "hex": "#7e0c0c",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 4
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "96.webp",
+    "cor": "Cinza",
+    "autor": "Matt Moloney",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/female-fitness-TPBSQU6SHW"
+   },
+   {
+    "arquivo": "94.webp",
+    "cor": "Cinza",
+    "autor": "Matt Moloney",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/female-fitness-GHO6XGTKEQ"
+   },
+   {
+    "arquivo": "51.webp",
+    "cor": "Cinza",
+    "autor": "Matt Moloney",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/female-fitness-6NCLB1K7EQ"
+   }
+  ]
+ },
+ {
+  "code": "SHORT-DUPLO-C-BOLSO",
+  "name": "SHORT DUPLO C/ BOLSO",
+  "category": "Short",
+  "price": 89.99,
+  "variants": [
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Bebê",
+    "hex": "#ffc3d9",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Bebê",
+    "hex": "#ffc3d9",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Bebê",
+    "hex": "#ffc3d9",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 5
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "0.webp",
+    "cor": "Azul",
+    "autor": "The Lazy Artist Gallery",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/fitness-woman-MIBKRELQIO"
+   }
+  ]
+ },
+ {
+  "code": "CONJUNTO-LEG-CRUZADO",
+  "name": "CONJUNTO LEG CRUZADO",
+  "category": "Conjunto",
+  "price": 139.99,
+  "variants": [
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Vinho",
+    "hex": "#7e0c0c",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Vinho",
+    "hex": "#7e0c0c",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 4
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "17.webp",
+    "cor": "Vinho",
+    "autor": "Burst",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/woman-yoga-ZM6UUXW2SB"
+   },
+   {
+    "arquivo": "25.webp",
+    "cor": "Vinho",
+    "autor": "Burst",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/woman-yoga-ZRTVKONAVU"
+   }
+  ]
+ },
+ {
+  "code": "CONJUNTO-SHORT-DUPLO-KEY",
+  "name": "CONJUNTO SHORT DUPLO KEY",
+  "category": "Conjunto",
+  "price": 169.99,
+  "variants": [
+   {
+    "color": "Amarelo",
+    "hex": "#ebff52",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Amarelo",
+    "hex": "#ebff52",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Marsala",
+    "hex": "#7f1a2e",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Marsala",
+    "hex": "#7f1a2e",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Rosa",
+    "hex": "#EC4899",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Rosa",
+    "hex": "#EC4899",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Vermelho",
+    "hex": "#ff0000",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "18.webp",
+    "cor": "Amarelo",
+    "autor": "energepic.com",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/woman-girl-OAWK1U7YIF"
+   }
+  ]
+ },
+ {
+  "code": "CASACO-MANGA-C-BOLSO",
+  "name": "CASACO MANGA C/ BOLSO",
+  "category": "Casaco",
+  "price": 89.99,
+  "variants": [
+   {
+    "color": "Bebê",
+    "hex": "#ffc3d9",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Bebê",
+    "hex": "#ffc3d9",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Nude/bege",
+    "hex": "#edcfa6",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 5
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "13.webp",
+    "cor": "Cinza",
+    "autor": "Christopher Campbell",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/girl-woman-SA20YXQRC4"
+   }
+  ]
+ },
+ {
+  "code": "LEGGING-PRETA-BASICA",
+  "name": "LEGGING PRETA BÁSICA",
+  "category": "Legging",
+  "price": 29.99,
+  "variants": [
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 4
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "36.webp",
+    "cor": "Preto",
+    "autor": "Bruce Mars",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/woman-workout-MO8FFFHRSS"
+   }
+  ]
+ },
+ {
+  "code": "LEGGING-CANELADA",
+  "name": "LEGGING CANELADA",
+  "category": "Legging",
+  "price": 49.99,
+  "variants": [
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G/GG",
+    "sort": 7,
+    "extra": 0,
+    "quantity": 0
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "29.webp",
+    "cor": "Cinza",
+    "autor": "JESHOOTS.com",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/woman-yoga-O5USQD0F3M"
+   }
+  ]
+ },
+ {
+  "code": "CONJUNTO-SHORT-CONTORNO",
+  "name": "CONJUNTO SHORT CONTORNO",
+  "category": "Conjunto",
+  "price": 119.99,
+  "variants": [
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Bebê",
+    "hex": "#ffc3d9",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Bebê",
+    "hex": "#ffc3d9",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Bebê",
+    "hex": "#ffc3d9",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Céu",
+    "hex": "#d4e1f2",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Céu",
+    "hex": "#d4e1f2",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Céu",
+    "hex": "#d4e1f2",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Vinho",
+    "hex": "#7e0c0c",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Vinho",
+    "hex": "#7e0c0c",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Vinho",
+    "hex": "#7e0c0c",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "88.webp",
+    "cor": "Azul",
+    "autor": "The Lazy Artist Gallery",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/sport-warm-up-TFM8AL37X2"
+   }
+  ]
+ },
+ {
+  "code": "REGATA-VIRGINIA",
+  "name": "REGATA VIRGINIA",
+  "category": "Blusa",
+  "price": 24.99,
+  "variants": [
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "TAM. ÚNICO",
+    "sort": 9,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Bebê",
+    "hex": "#ffc3d9",
+    "size": "TAM. ÚNICO",
+    "sort": 9,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "TAM. ÚNICO",
+    "sort": 9,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Céu",
+    "hex": "#d4e1f2",
+    "size": "TAM. ÚNICO",
+    "sort": 9,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "TAM. ÚNICO",
+    "sort": 9,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "TAM. ÚNICO",
+    "sort": 9,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Vinho",
+    "hex": "#7e0c0c",
+    "size": "TAM. ÚNICO",
+    "sort": 9,
+    "extra": 0,
+    "quantity": 2
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "19.webp",
+    "cor": "Preto",
+    "autor": "Jake Melara",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/girl-woman-3038D6279E"
+   }
+  ]
+ },
+ {
+  "code": "BLUSA-DRAFIT-CORES-VARIADAS",
+  "name": "BLUSA DRAFIT CORES VARIADAS",
+  "category": "Blusa",
+  "price": 69.99,
+  "variants": [
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Céu",
+    "hex": "#d4e1f2",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Céu",
+    "hex": "#d4e1f2",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Furta-cor",
+    "hex": "#e2d0de",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Furta-cor",
+    "hex": "#e2d0de",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Furta-cor",
+    "hex": "#e2d0de",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Menta",
+    "hex": "#c0f2cf",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Menta",
+    "hex": "#c0f2cf",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Pink",
+    "hex": "#ff2e9d",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Pink",
+    "hex": "#ff2e9d",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Rosa",
+    "hex": "#EC4899",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Rosa",
+    "hex": "#EC4899",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Rosa",
+    "hex": "#EC4899",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Salmão",
+    "hex": "#ffb494",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Salmão",
+    "hex": "#ffb494",
+    "size": "P/M",
+    "sort": 6,
+    "extra": 0,
+    "quantity": 1
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "95.webp",
+    "cor": "Menta",
+    "autor": "Healthy Living",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/woman-fitness-G6V2RQJ5ZC"
+   }
+  ]
+ },
+ {
+  "code": "CONJUNTO-GYM",
+  "name": "CONJUNTO GYM",
+  "category": "Conjunto",
+  "price": 149.99,
+  "variants": [
+   {
+    "color": "Marrom",
+    "hex": "#574429",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 4
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "49.webp",
+    "cor": "Preto",
+    "autor": "Burst",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/woman-yoga-TL7LKEE0HR"
+   }
+  ]
+ },
+ {
+  "code": "BLUSA-DRAFIT-MASCULINA",
+  "name": "BLUSA DRAFIT MASCULINA",
+  "category": "Blusa",
+  "price": 79.99,
+  "variants": [
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Branco",
+    "hex": "#FFFFFF",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Creme",
+    "hex": "#fef0be",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Creme",
+    "hex": "#fef0be",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Creme",
+    "hex": "#fef0be",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Creme",
+    "hex": "#fef0be",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Menta",
+    "hex": "#c0f2cf",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Menta",
+    "hex": "#c0f2cf",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Menta",
+    "hex": "#c0f2cf",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Menta",
+    "hex": "#c0f2cf",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Nude/bege",
+    "hex": "#edcfa6",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Nude/bege",
+    "hex": "#edcfa6",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Nude/bege",
+    "hex": "#edcfa6",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Nude/bege",
+    "hex": "#edcfa6",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 1
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "104.webp",
+    "cor": "Preto",
+    "autor": "Isabella Mendes",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/man-guy-H97TRT44IA"
+   }
+  ]
+ },
+ {
+  "code": "BERMUDA-DRAFIT-MASCULINA",
+  "name": "BERMUDA DRAFIT MASCULINA",
+  "category": "Bermuda",
+  "price": 79.99,
+  "variants": [
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Azul",
+    "hex": "#002562",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Cinza",
+    "hex": "#a9a7a7",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Creme",
+    "hex": "#fef0be",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Creme",
+    "hex": "#fef0be",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Creme",
+    "hex": "#fef0be",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Creme",
+    "hex": "#fef0be",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Grafitte",
+    "hex": "#a09cbf",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Grafitte",
+    "hex": "#a09cbf",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Grafitte",
+    "hex": "#a09cbf",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Grafitte",
+    "hex": "#a09cbf",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 4
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 3
+   },
+   {
+    "color": "Militar",
+    "hex": "#4D7C0F",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 1
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "P",
+    "sort": 2,
+    "extra": 0,
+    "quantity": 5
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "M",
+    "sort": 3,
+    "extra": 0,
+    "quantity": 0
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "G",
+    "sort": 4,
+    "extra": 0,
+    "quantity": 2
+   },
+   {
+    "color": "Preto",
+    "hex": "#000000",
+    "size": "GG",
+    "sort": 5,
+    "extra": 0,
+    "quantity": 4
+   }
+  ],
+  "photos": [
+   {
+    "arquivo": "102.webp",
+    "cor": null,
+    "autor": "Oliver Sjöström",
+    "licenca": "CC0 1.0",
+    "origem": "https://stocksnap.io/photo/tennis-player-QYIGLB4JE9"
+   }
+  ]
+ }
+]

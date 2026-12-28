@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useApiQuery } from "@/hooks/use-api-query";
 const sections = {
+  pix: "Pedidos do site: conferir Pix",
+  unprinted: "Pedidos do site que não saíram na impressora",
   deliveries: "Entregas a receber",
   refunds: "Reembolsos pendentes",
   due: "Contas vencidas ou vencendo hoje",

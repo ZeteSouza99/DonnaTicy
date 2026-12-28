@@ -26,6 +26,8 @@ interface OrderItem {
 interface Order {
   shippingAddress?:{recipient?:string;street?:string;number?:string;complement?:string;district?:string;city?:string;state?:string;zipCode?:string};
   id: string;
+  publicToken?: string | null;
+  pixReportedAt?: string | null;
   code: string;
   status: string;
   payOnDelivery: boolean;
@@ -88,6 +90,14 @@ const NEXT_STATUS: Record<string, string[]> = {
   OUT_FOR_DELIVERY: ["DELIVERED"],
 };
 
+/** Pedido do site: só o próximo passo, com o nome do que a loja faz de verdade. */
+const ONLINE_NEXT: Record<string, { status: string; label: string }> = {
+  PENDING_PAYMENT: { status: "PAID", label: "Pix recebido" },
+  PAID: { status: "PICKING", label: "Peças separadas" },
+  PICKING: { status: "OUT_FOR_DELIVERY", label: "Saiu para entrega" },
+  OUT_FOR_DELIVERY: { status: "DELIVERED", label: "Entregue" },
+};
+
 export default function PedidoDetalhePage(): React.ReactNode {
   const router = useRouter();
   const params = useParams();
@@ -97,6 +107,7 @@ export default function PedidoDetalhePage(): React.ReactNode {
   const [receiving,setReceiving]=useState(false);
   const [received,setReceived]=useState<Record<string,{method:string;amount:string;installments:number}>>({});
   const [cancelling,setCancelling]=useState(false);
+  const [ticketSent, setTicketSent] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -135,6 +146,19 @@ export default function PedidoDetalhePage(): React.ReactNode {
     finally { setIsUpdating(false); }
   }
 
+  async function reprintTicket(): Promise<void> {
+    setIsUpdating(true);
+    setError(null);
+    try {
+      await clientFetch(`/api/online-store/orders/${id}/print`, { method: "POST" });
+      setTicketSent(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao enviar a ficha.");
+    } finally {
+      setIsUpdating(false);
+    }
+  }
+
   async function handleStatusChange(newStatus: string): Promise<void> {
     if(newStatus==="DELIVERED" && order?.payOnDelivery && !order.paidAt){setReceived(Object.fromEntries(order.payments.map(p=>[p.id,{method:p.method,amount:String(p.grossAmount),installments:p.installments}])));setReceiving(true);return;}
     if (newStatus === "CANCELLED") {setCancelling(true);return;}
@@ -160,7 +184,8 @@ export default function PedidoDetalhePage(): React.ReactNode {
   if (error && !order) return <ErrorMessage message={error} onRetry={fetchOrder} />;
   if (!order) return null;
 
-  const possibleStatuses = [...(NEXT_STATUS[order.status] ?? []), ...(order.payOnDelivery && order.status==="PENDING_PAYMENT"?["PICKING"]:[])];
+  const onlineNext = order.publicToken ? ONLINE_NEXT[order.status] : undefined;
+  const possibleStatuses = onlineNext ? ["CANCELLED"] : [...(NEXT_STATUS[order.status] ?? []), ...(order.payOnDelivery && order.status==="PENDING_PAYMENT"?["PICKING"]:[])];
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -177,10 +202,21 @@ export default function PedidoDetalhePage(): React.ReactNode {
 
       {error && <ErrorMessage message={error} />}
 
+      {order.publicToken && order.status !== "CANCELLED" && (
+        <section className="panel space-y-3">
+          <h2 className="font-semibold">Pedido do site{order.status === "PENDING_PAYMENT" && (order.pixReportedAt ? ": a cliente avisou que fez o Pix" : ": aguardando o Pix")}</h2>
+          {order.status === "PENDING_PAYMENT" && <p className="text-sm text-gray-600">Confira no app do banco se {formatCurrency(order.total)} caiu. Confirme só depois de ver o valor na conta.</p>}
+          <div className="flex flex-wrap gap-3">
+            {onlineNext && <button type="button" className="btn-primary" disabled={isUpdating} onClick={() => void handleStatusChange(onlineNext.status)}>{onlineNext.label}</button>}
+            {(order.pixReportedAt || order.paidAt) && <button type="button" className="btn-secondary" disabled={isUpdating || ticketSent} onClick={() => void reprintTicket()}>{ticketSent ? "Ficha enviada à impressora" : "Imprimir ficha de novo"}</button>}
+          </div>
+        </section>
+      )}
+
       <section className="panel p-4"><h2 className="font-semibold">Pagamento{order.payOnDelivery && !order.paidAt ? " previsto na entrega" : ""}</h2>
         {order.payments.map(p=><p key={p.id}>{({CREDIT:"Crédito",DEBIT:"Débito",CASH:"Dinheiro",PIX:"Pix"} as Record<string,string>)[p.method] ?? p.method} · {formatCurrency(p.grossAmount)}{p.installments>1 && ` · ${p.installments}x`}</p>)}
       </section>
-      {order.payOnDelivery&&<section className="panel space-y-2"><h2>Ficha de entrega</h2><p>{order.shippingAddress?.recipient??order.customer?.fullName} · {order.customer?.phone}</p><p>{order.shippingAddress?[order.shippingAddress.street,order.shippingAddress.number,order.shippingAddress.complement,order.shippingAddress.district,order.shippingAddress.city,order.shippingAddress.state,order.shippingAddress.zipCode].filter(Boolean).join(", "):"Endereço não informado"}</p><p>Frete: {formatCurrency(order.shippingCost)}</p></section>}
+      {(order.payOnDelivery||order.publicToken)&&<section className="panel space-y-2"><h2>Ficha de entrega</h2><p>{order.shippingAddress?.recipient??order.customer?.fullName} · {order.customer?.phone}</p><p>{order.shippingAddress?[order.shippingAddress.street,order.shippingAddress.number,order.shippingAddress.complement,order.shippingAddress.district,order.shippingAddress.city,order.shippingAddress.state,order.shippingAddress.zipCode].filter(Boolean).join(", "):"Endereço não informado"}</p><p>Frete: {formatCurrency(order.shippingCost)}</p></section>}
       {receiving&&<section className="panel space-y-2"><h2>Conferir recebimento na entrega</h2>{order.payments.filter(p=>p.status==="PENDING").map(p=>{const r=received[p.id];return <div key={p.id} className="flex flex-wrap gap-2"><label>Valor recebido<input type="number" className="field-input" min="0" step=".01" value={r.amount} onChange={e=>setReceived({...received,[p.id]:{...r,amount:e.target.value}})}/></label><label>Forma recebida<select className="field-input" value={r.method} onChange={e=>setReceived({...received,[p.id]:{...r,method:e.target.value}})}>{Object.entries({PIX:"Pix",CASH:"Dinheiro",DEBIT:"Débito",CREDIT:"Crédito"}).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>{r.method==="CREDIT"&&<label>Parcelas<input type="number" min="1" max="24" value={r.installments} onChange={e=>setReceived({...received,[p.id]:{...r,installments:Number(e.target.value)}})}/></label>}</div>})}
       <button className="btn-primary" disabled={isUpdating} onClick={async()=>{setIsUpdating(true);try{await clientFetch("/api/orders/"+id,{method:"PATCH",body:{action:"receiveDelivery",payments:order.payments.filter(p=>p.status==="PENDING").map(p=>({id:p.id,previousMethod:p.method,...received[p.id],amount:Number(received[p.id].amount)}))}});setReceiving(false);await fetchOrder();}catch(e){setError(e instanceof Error?e.message:"Falha ao receber.");}finally{setIsUpdating(false);}}}>Confirmar valor recebido e entrega</button></section>}
       {cancelling && <SaleAction order={order} action="cancel" onClose={()=>setCancelling(false)} onSaved={()=>{setCancelling(false);void fetchOrder()}}/>}
@@ -200,7 +236,7 @@ export default function PedidoDetalhePage(): React.ReactNode {
               <dt className="text-gray-500">Status</dt>
               <dd><span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_COLORS[order.status] ?? "bg-gray-100 text-gray-700"}`}>{STATUS_LABELS[order.status] ?? order.status}</span></dd>
             </div>
-            <div className="flex justify-between"><dt className="text-gray-500">Canal</dt><dd>{order.channel}</dd></div>
+            <div className="flex justify-between"><dt className="text-gray-500">Canal</dt><dd>{order.publicToken ? "Site" : order.channel}</dd></div>
             <div className="flex justify-between"><dt className="text-gray-500">Local</dt><dd>{order.location?.name ?? "—"}</dd></div>
           </dl>
 

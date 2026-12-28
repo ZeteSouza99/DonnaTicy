@@ -729,6 +729,7 @@ model Category {
 }
 
 model Color {
+  photos ProductPhoto[]
   id        String   @id @default(cuid()) @map("id")
   name      String   @map("name")
   code      String   @unique @map("code")
@@ -762,6 +763,10 @@ model Size {
 // ============================================================================
 
 model Product {
+  /// Aparece na loja online (/loja). Só publica quem tem foto e saldo.
+  onlineVisible Boolean @default(false) @map("online_visible")
+  onlineDescription String? @map("online_description")
+  photos ProductPhoto[]
   simple Boolean @default(false)
   saleUnit String @default("UN") @map("sale_unit")
   id           String      @id @default(cuid()) @map("id")
@@ -800,6 +805,23 @@ model Product {
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_name_trgm_idx")
   @@index([code(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_code_trgm_idx")
   @@map("products")
+}
+
+/// Foto da loja online. Guardada no banco, já reduzida para WebP, porque o deploy não tem armazenamento de arquivos.
+model ProductPhoto {
+  id String @id @default(cuid())
+  productId String @map("product_id")
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Cor mostrada na foto; NULL quando serve para todas.
+  colorId String? @map("color_id")
+  color Color? @relation(fields: [colorId], references: [id], onDelete: SetNull)
+  large Bytes
+  small Bytes
+  credit String?
+  sortOrder Int @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([productId, sortOrder])
+  @@map("product_photos")
 }
 
 model ProductVariant {
@@ -1304,7 +1326,28 @@ model CartItem {
   @@map("cart_items")
 }
 
+/// Fila da impressora da loja: o serviço local busca, imprime e confirma cada ficha.
+model PrintJob {
+  id String @id @default(cuid())
+  orderId String @unique @map("order_id")
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// PENDING, SENT (entregue ao serviço), PRINTED ou FAILED.
+  status String @default("PENDING")
+  attempts Int @default(0)
+  sentAt DateTime? @map("sent_at")
+  printedAt DateTime? @map("printed_at")
+  error String?
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([status, createdAt])
+  @@map("print_jobs")
+}
+
 model Order {
+  /// Código secreto do link de acompanhamento de um pedido da loja online.
+  publicToken String? @unique @map("public_token")
+  /// Momento em que a compradora informou ter feito o Pix (não é confirmação do banco).
+  pixReportedAt DateTime? @map("pix_reported_at")
+  printJob PrintJob?
   cashOpeningId String? @map("cash_opening_id")
   cashOpening CashOpening? @relation(fields: [cashOpeningId], references: [id])
   payOnDelivery Boolean @default(false) @map("pay_on_delivery")

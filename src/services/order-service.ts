@@ -20,13 +20,16 @@ export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
 interface CreateOrderContext {
   input: CreateOrderInput;
-  session: JwtPayload;
+  /** `null` só na loja online, em que a própria compradora faz o pedido. */
+  session: JwtPayload | null;
   ipAddress?: string;
+  /** Pedido da loja online: chega a qualquer hora, sem caixa aberto nem vendedora. */
+  online?: { publicToken: string };
 }
 
 /** Toda venda movimenta o estoque de um local: o informado ou o do usuário logado. */
-async function resolveLocationId(tx: Prisma.TransactionClient, input: CreateOrderInput, session: JwtPayload) {
-  const locationId = input.locationId ?? session.locationId;
+async function resolveLocationId(tx: Prisma.TransactionClient, input: CreateOrderInput, session: JwtPayload | null) {
+  const locationId = input.locationId ?? session?.locationId;
 
   const location = await tx.location.findFirst({
     where: { id: locationId ?? undefined, type:"STORE", isActive: true, deletedAt: null },
@@ -42,11 +45,12 @@ async function resolveLocationId(tx: Prisma.TransactionClient, input: CreateOrde
  */
 export async function createOrder(
   tx: Prisma.TransactionClient,
-  { input, session, ipAddress }: CreateOrderContext,
+  { input, session, ipAddress, online }: CreateOrderContext,
 ) {
   const locationId = await resolveLocationId(tx, input, session);
-  const opening = await activeCashForSale(tx, locationId, input.cashOpeningId, input.cashRevision);
-  if (input.sellerId && input.sellerId !== session.sub) {
+  if (!session && !online) throw new ValidationError("A venda exige uma conta autenticada.");
+  const opening = online ? null : await activeCashForSale(tx, locationId, input.cashOpeningId, input.cashRevision);
+  if (input.sellerId && input.sellerId !== session?.sub) {
     throw new ValidationError("A venda deve ser registrada pela conta autenticada.");
   }
 
@@ -257,12 +261,13 @@ export async function createOrder(
   const created = await tx.order.create({
     data: {
       code: generateCode("PED"),
-      cashOpeningId: opening.id,
+      cashOpeningId: opening?.id,
+      publicToken: online?.publicToken,
       channel: input.channel,
       payOnDelivery: input.channel !== "STORE" && input.payOnDelivery === true,
       customerId: resolvedCustomerId,
       locationId,
-      sellerId: session.sub,
+      sellerId: session?.sub,
       subtotal,
       discountTotal: fromCents(couponDiscountCents + manualDiscountCents + storeCreditUsedCents),
       shippingCost,

@@ -23,6 +23,7 @@
     "test": "vitest run",
     "test:workflows:chrome": "node --require ./scripts/windows-test-compat.cjs scripts/test-integration.ts --workflows-chrome",
     "test:integration": "node --require ./scripts/windows-test-compat.cjs scripts/test-integration.ts",
+    "preview:loja": "node --import tsx --require ./scripts/windows-test-compat.cjs scripts/test-integration.ts --preview-loja",
     "test:all": "npm test && npm run test:integration",
     "test:watch": "vitest",
     "users:admins": "tsx scripts/ensure-admins.ts",

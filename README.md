@@ -48,6 +48,10 @@ npm run dev
 
 [docs/arquitetura.md](./docs/arquitetura.md) descreve o sistema como ele está hoje. Os arquivos em `docs/architecture/` são a visão-alvo herdada da Alldav e não descrevem a implementação atual.
 
+## Loja online
+
+[docs/loja-online.md](./docs/loja-online.md) explica a vitrine em `/loja`, o Pix, a impressão dos pedidos e a demonstração local.
+
 ## Branding
 
 Os valores do branding da DonnaTicy já vêm como padrão em `src/lib/brand.ts` e em `.env.example`.

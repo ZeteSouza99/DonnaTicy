@@ -12,7 +12,8 @@ export async function GET(request: NextRequest) {
       today = endOfDayInZone(day, zone);
     const within = new Date(day + "T00:00:00Z");
     within.setUTCDate(within.getUTCDate() + 30);
-    const [deliveries, finance, imports, lots, last] = await Promise.all([
+    const unprintedSince = new Date(Date.now() - 5 * 60_000);
+    const [deliveries, finance, imports, lots, last, pix, unprinted] = await Promise.all([
       prisma.order.findMany({
         where: {
           deletedAt: null,
@@ -63,9 +64,29 @@ export async function GET(request: NextRequest) {
         where: { key: "maintenance_last_run" },
         select: { value: true },
       }),
+      prisma.order.findMany({
+        where: { deletedAt: null, status: "PENDING_PAYMENT", publicToken: { not: null } },
+        select: { id: true, code: true, total: true, pixReportedAt: true },
+        orderBy: { placedAt: "asc" },
+      }),
+      prisma.printJob.findMany({
+        where: { status: "PENDING", createdAt: { lt: unprintedSince }, order: { deletedAt: null, status: { not: "CANCELLED" } } },
+        select: { error: true, order: { select: { id: true, code: true } } },
+        orderBy: { createdAt: "asc" },
+      }),
     ]);
     return NextResponse.json(
       {
+        pix: pix.map((o) => ({
+          label: o.code,
+          detail: "R$ " + o.total.toFixed(2) + (o.pixReportedAt ? " · cliente informou o Pix" : " · aguardando o Pix"),
+          href: "/dashboard/vendas/" + o.id,
+        })),
+        unprinted: unprinted.map((job) => ({
+          label: job.order.code,
+          detail: job.error ?? "A impressora ainda não buscou a ficha",
+          href: "/dashboard/vendas/" + job.order.id,
+        })),
         deliveries: deliveries.map((o) => ({
           label: o.code,
           detail: "R$ " + o.total.toFixed(2),
